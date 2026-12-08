@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 # Surface reduce entropy
 
+Resolve the scope and read it with its callers and tests. Write only the resulting handoff under `.scratch/`. Stop if no finding survives, or after writing the accepted plan.
+
 Code accumulates *entropy*: every option, layer, branch and special case makes the next one easier to justify. This review finds where entropy can be removed, and it goes past cleanup. Assume the code was built to requirements that are negotiable, and find the smallest functional *concessions* that buy the largest reductions in code, concepts or architecture. Then put each finding to the user on the entropy page, where they accept or decline it.
 
 Judge every finding by its *end state*: how much code and how many concepts remain afterward, not how much work the change takes. A 50-line rewrite that deletes 200 lines is a finding; a refactor that reorganizes code without shrinking it is not.
@@ -70,6 +72,7 @@ Post them with one `surface_entropy_findings` call, giving `scope` as one line n
 - `pros` and `cons` are short phrases about accepting: what it removes, then what it gives up and risks.
 - `recommended` is `accept` when the payoff clearly earns the concession and `decline` when it does not. For a `feature` concession, recommend accepting only when the case is clear.
 - The first visual is the before/after `diff`, taken from the real files with their paths. Read each range before quoting it. Add one or two more views when they make the finding obvious: an `archDiff` or `graph` when a layer or dependency disappears, a `callTree` when a call path gets shorter, a `data` table of inputs with the ones accepting gives up highlighted `bad`.
+- `check` names the test or check that proves behavior outside the concession still works.
 - `scores` rate accepting on every axis the tool lists, 5 being the better outcome, with a one-line `why` naming the code, caller or input behind it. Keep the anchors the same across findings: the page draws them all on one radar against keeping the code.
 
 A finding written against another's outcome (one deletes code another simplifies) waits: post it in a later call once that decision arrives, with `after` naming the finding it builds on. Drop it when an accepted finding makes it moot.

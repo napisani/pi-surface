@@ -3,9 +3,11 @@
 import { useState, type ReactNode } from "react";
 import { AssistBox } from "../../../../web/kit/AssistBox.tsx";
 import { ChatThread } from "../../../../web/kit/ChatThread.tsx";
-import { DRAFT_LABEL, DraftCard } from "../../../../web/kit/DraftCard.tsx";
+import { DraftCard } from "../../../../web/kit/DraftCard.tsx";
+import { DRAFT_LABEL } from "../../../../web/kit/draftLabel.ts";
 import { AskRow } from "../../../../web/kit/primitives/AskRow.tsx";
-import { Badge, DRAFT_TONE } from "../../../../web/kit/primitives/Badge.tsx";
+import { Badge } from "../../../../web/kit/primitives/Badge.tsx";
+import { DRAFT_TONE } from "../../../../web/kit/primitives/badgeTones.ts";
 import { Button } from "../../../../web/kit/primitives/Button.tsx";
 import { Card } from "../../../../web/kit/primitives/Card.tsx";
 import { CardHead } from "../../../../web/kit/primitives/CardHead.tsx";
@@ -86,20 +88,25 @@ function NewReply({ item, head, onClose }: { item: FeedbackItem; head: ReactNode
   );
 }
 
+function ReplyStarter({ item, head }: { item: FeedbackItem; head: ReactNode }) {
+  const [writing, setWriting] = useState(false);
+  return writing
+    ? <NewReply item={item} head={head} onClose={() => setWriting(false)} />
+    : <FirstReply item={item} head={head} onWrite={() => setWriting(true)} />;
+}
+
 export function ReplyCard({ item, location }: { item: FeedbackItem; location?: boolean }) {
   const post = usePost();
   // postBlocker reads the PR and the commits as well as the item, so the card follows the whole state.
   const state = useFeedback(selectState);
   const pr = state.pr;
-  const [editing, setEditing] = useState(false);
-  const [assistOpen, setAssistOpen] = useState(false);
   const reply = item.reply;
   const key = `reply-${item.id}`;
   const busy = usePending(key) || reply?.status === "posting";
   const chat = item.source.kind === "chat";
   const head = <ReplyHead item={item} location={location} />;
   if (!reply) {
-    return editing ? <NewReply item={item} head={head} onClose={() => setEditing(false)} /> : <FirstReply item={item} head={head} onWrite={() => setEditing(true)} />;
+    return <ReplyStarter item={item} head={head} />;
   }
 
   const blocker = postBlocker(state, item);
@@ -110,18 +117,10 @@ export function ReplyCard({ item, location }: { item: FeedbackItem; location?: b
       head={head}
       draft={reply}
       busy={busy}
-      editing={editing}
-      assistOpen={assistOpen}
       asks={QUICK_ASKS}
       placeholder={PLACEHOLDER}
-      onEdit={setEditing}
       onSave={(body) => post({ type: "reply.edit", itemId: item.id, body }, key)}
-      onAssistOpen={setAssistOpen}
-      onAssist={async (instruction) => {
-        if (await post({ type: "reply.assist", itemId: item.id, instruction }, key)) {
-          setAssistOpen(false);
-        }
-      }}
+      onAssist={(instruction) => post({ type: "reply.assist", itemId: item.id, instruction }, key)}
       onStopAssist={() => void post({ type: "reply.stopAssist", itemId: item.id })}
       onDelete={() => void post({ type: "reply.delete", itemId: item.id })}
       errorPrefix="GitHub refused"
@@ -134,6 +133,7 @@ export function ReplyCard({ item, location }: { item: FeedbackItem; location?: b
               <pre>{postedBody(item, reply.body)}</pre>
             </details>
           ) : null}
+          {reply.status !== "posted" ? <small>{pr && !chat ? "Local draft. Only Post to GitHub publishes it." : "Local draft. This reply is not connected to GitHub."}</small> : null}
           <CommitLine item={item} />
           <ReplyQuestions item={item} />
         </>
@@ -151,7 +151,7 @@ function ReplyQuestions({ item }: { item: FeedbackItem }) {
   return (
     <div className={css.questions}>
       {thread.length ? <ChatThread messages={thread} waiting="The agent is reading the reply…" /> : null}
-      <AskRow placeholder="Ask about this reply, e.g. why it says that" pendingKey={key} onSend={(text) => post({ type: "reply.ask", itemId: item.id, text }, key)} />
+      <AskRow label="Send to Pi" placeholder="Ask about this reply, e.g. why it says that" pendingKey={key} onSend={(text) => post({ type: "reply.ask", itemId: item.id, text }, key)} />
     </div>
   );
 }
@@ -189,7 +189,7 @@ function ReplyActions({ item, body, github, blocker, busy }: { item: FeedbackIte
       <Button onClick={() => void copyText(github ? postedBody(item, body) : body)}>Copy</Button>
       {github && resolvable ? (
         <Button title={blocker ?? "Post the reply, then resolve the thread"} disabled={blocked} onClick={() => send(true)}>
-          Post &amp; resolve
+          Post to GitHub &amp; resolve
         </Button>
       ) : null}
       {github ? (

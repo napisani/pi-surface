@@ -1,6 +1,6 @@
-import { mountWorkflow } from "../../../../web/kit/shell.tsx";
-import type { ReviewState } from "../state.ts";
-import { ReviewPage } from "./ReviewPage.tsx";
+import { mountWorkflow } from "../../../../web/kit/mountWorkflow.ts";
+import type { ReviewState } from "../../../../src/kit/review/state.ts";
+import { ReviewPage } from "../../../../web/kit/review/ReviewPage.tsx";
 
 mountWorkflow<ReviewState>({
   Page: ReviewPage,

@@ -1,4 +1,4 @@
-import { mountWorkflow } from "../../../../web/kit/shell.tsx";
+import { mountWorkflow } from "../../../../web/kit/mountWorkflow.ts";
 import type { FeedbackState } from "../state.ts";
 import { FeedbackPage } from "./FeedbackPage.tsx";
 

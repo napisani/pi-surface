@@ -1,0 +1,129 @@
+.main {
+  max-width: 78rem;
+  margin: 0 auto;
+  padding: clamp(1rem, 3vw, 2.5rem);
+}
+
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: end;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.summary h1 {
+  font-size: clamp(1.5rem, 4vw, 2.25rem);
+  margin: 0;
+  color: var(--ink);
+}
+
+.summary h1 span {
+  margin-inline-start: .4em;
+  color: var(--amber);
+  font: 600 .62em var(--mono);
+}
+
+.summary p {
+  margin: .25rem 0 0;
+  color: var(--dim);
+}
+
+.filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.filters label {
+  color: var(--dim);
+}
+
+.section {
+  margin-bottom: 2rem;
+}
+
+.section h2 {
+  margin: 0 0 .5rem;
+  font-size: 1.1rem;
+  color: var(--ink);
+}
+
+.section h2 span {
+  margin-inline-start: .4em;
+  color: var(--amber);
+  font: 600 .8em var(--mono);
+}
+
+.queue {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.queue th, .queue td {
+  text-align: left;
+  padding: .65rem .7rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.queue th {
+  color: var(--dim);
+  font-size: .85em;
+  font-weight: 500;
+}
+
+.queue td:first-child {
+  width: 70%;
+  overflow-wrap: anywhere;
+}
+
+.queue tr:hover td {
+  background: var(--panel);
+}
+
+.queue time {
+  color: var(--dim);
+  font: .85em var(--mono);
+}
+
+.open {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.open:hover, .open:focus-visible {
+  color: var(--blue);
+  text-decoration: underline;
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .35rem .75rem;
+  margin-top: .25rem;
+  font-size: .85em;
+  color: var(--dim);
+}
+
+.saved {
+  margin-top: 1.5rem;
+  padding-top: .6rem;
+  border-top: 1px solid var(--line);
+}
+
+.saved ul {
+  padding-inline-start: 1.5rem;
+}
+
+.saved li {
+  margin-block: .7rem;
+}

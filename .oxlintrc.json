@@ -1,6 +1,7 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": [
+    "import",
     "react",
     "typescript"
   ],
@@ -66,6 +67,13 @@
     "anti-slop/require-safety-comment-for-type-assertion": "error",
     "react/rules-of-hooks": "error",
     "react/exhaustive-deps": "error",
+    "react/only-export-components": [
+      "error",
+      {
+        "allowConstantExport": true
+      }
+    ],
+    "import/no-cycle": "error",
     "react/jsx-key": "error",
     "react/no-danger": "error"
   },

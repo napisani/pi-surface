@@ -6,6 +6,7 @@ import { newPlan, type PlanNode, type PlanState } from "../state.ts";
 import { choice } from "../test/fixtures.ts";
 import { DecisionView } from "./DecisionView.tsx";
 import { PlanPage } from "./PlanPage.tsx";
+import { SlicesView } from "./SlicesView.tsx";
 
 // The second-opinion panel fetches the model list from the page's server; there is none here.
 globalThis.fetch = async () => new Response("[]");
@@ -98,4 +99,15 @@ test("a read-only page names the session holding the plan and offers to take it 
   assert.ok(screen.getByText(/session pi-123-abc is editing this plan/));
   fireEvent.click(screen.getByRole("button", { name: "Take over editing" }));
   assert.deepEqual(posts.at(-1)?.action, { type: "lock.takeOver" });
+});
+
+test("approved slices offer an export to each tracker and show the tickets they got", async () => {
+  const slice = { id: "S1", title: "Edge meter", deliverable: "Meter", acceptance: ["ok"], touches: [], dependsOn: [], size: "S" as const, mode: "AFK" as const, decisions: [], brief: "b", status: "ready" as const, ticket: { id: "ENG-7", url: "https://linear.app/i/ENG-7" } };
+  const s = state([]);
+  s.plan = { ...s.plan!, slices: [slice], slicesApprovedAt: "t", tracker: { kind: "linear", epic: { id: "metering-v2" }, at: "t" } };
+  const { posts } = renderSurface(<SlicesView />, s);
+  assert.equal(screen.getByRole("link", { name: "ENG-7" }).getAttribute("href"), "https://linear.app/i/ENG-7");
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Sync to Linear" })));
+  assert.deepEqual(posts.at(-1)?.action, { type: "slices.export", tracker: "linear" });
+  assert.ok(screen.getByRole("button", { name: "Export to beads" }));
 });

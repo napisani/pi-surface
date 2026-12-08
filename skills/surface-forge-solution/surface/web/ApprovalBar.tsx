@@ -10,13 +10,13 @@ import { usePost } from "./hooks.ts";
 
 type Verdict = "approve" | "approveWithRfc" | "changes";
 
-export function ApprovalBar({ kind, draft, rfcRequested }: { kind: DraftKind; draft: Draft; rfcRequested: boolean }) {
+export function ApprovalBar({ kind, draft, rfcRequested, stale = false, existing = false }: { kind: DraftKind; draft: Draft; rfcRequested: boolean; stale?: boolean; existing?: boolean }) {
   const post = usePost();
   const key = `review:${kind}`;
   const busy = usePending(key);
   const [note, setNote] = useState("");
   const input = useRef<HTMLInputElement>(null);
-  if (!draft.final || draft.writing) {
+  if (!draft.final || draft.writing || stale) {
     return null;
   }
   const name = DRAFT_NAMES[kind];
@@ -45,7 +45,7 @@ export function ApprovalBar({ kind, draft, rfcRequested }: { kind: DraftKind; dr
       input.current?.focus();
       return;
     }
-    if (await post({ type: "draft.review", kind, verdict, note: verdict === "changes" ? note : undefined }, key)) {
+    if (await post({ type: "draft.review", kind, revision: draft.revision ?? 0, verdict, note: verdict === "changes" ? note : undefined }, key)) {
       setNote("");
     }
   };
@@ -60,7 +60,7 @@ export function ApprovalBar({ kind, draft, rfcRequested }: { kind: DraftKind; dr
         <Button disabled={busy} onClick={() => void review("changes")}>
           Request changes
         </Button>
-        {kind === "spec" && !rfcRequested ? (
+        {kind === "spec" && !rfcRequested && !existing ? (
           <Button disabled={busy} onClick={() => void review("approveWithRfc")}>
             Approve and write an RFC
           </Button>

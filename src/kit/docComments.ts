@@ -54,7 +54,7 @@ export function addDocComment<S>(doc: DocTarget<S>, id: string, anchor: DocAncho
   if (!text.trim()) {
     throw new SurfaceError("a comment needs text");
   }
-  const comment: DocComment = { id, anchor: { ...anchor }, ...rounds.newRoundWork(text, now), createdAt: now };
+  const comment: DocComment = { id, anchor: structuredClone(anchor), ...rounds.newRoundWork(text, now), createdAt: now };
   return { id, ops: [...(doc.ensure ?? []), append(doc.list, comment)] };
 }
 
@@ -120,11 +120,29 @@ export function updateDocComments<S>(doc: DocTarget<S>, updates: readonly Commen
   return ops;
 }
 
+/**
+ * The agent's next step when a revision leaves comments it was sent unanswered,
+ * or "" when none are. Their cards read "revising" until it answers them.
+ */
+export function unansweredComments(comments: readonly DocComment[], tool: string, kind: string, id: string): string {
+  const ids = comments.filter((c) => c.status === "sent").map((c) => c.id);
+  return ids.length ? `Now answer ${ids.join(", ")} with ${tool} (docKind "${kind}", docId "${id}"); the page shows them as being revised until you do.` : "";
+}
+
+/** Where a comment points, as the agent reads it. */
+export function describeAnchor(anchor: DocAnchor): string {
+  if (anchor.block) {
+    const pin = anchor.pin ? ` at ${Math.round(anchor.pin.x * 100)}% across, ${Math.round(anchor.pin.y * 100)}% down${anchor.pin.label ? `, on "${anchor.pin.label}"` : ""}` : "";
+    return `block "${anchor.block}"${pin}`;
+  }
+  return `"${anchor.quote.length > 200 ? `${anchor.quote.slice(0, 200)}…` : anchor.quote}"`;
+}
+
 /** The message that sends a batch of comments to the agent. */
 export function commentsMessage(doc: DocTarget<unknown>, kind: string, id: string, sent: readonly DocComment[], tool: string): string {
   return [
     `comments on ${doc.label}`,
-    ...sent.flatMap((c) => [`- ${c.id} on "${c.anchor.quote.length > 200 ? `${c.anchor.quote.slice(0, 200)}…` : c.anchor.quote}"`, ...c.messages.map((m) => `  ${m.role === "user" ? "user" : "you"}: ${m.text}`)]),
+    ...sent.flatMap((c) => [`- ${c.id} on ${describeAnchor(c.anchor)}`, ...c.messages.map((m) => `  ${m.role === "user" ? "user" : "you"}: ${m.text}`)]),
     "",
     `The document: ${doc.brief.content}`,
     `Revise it for each comment: ${doc.brief.revise}`,

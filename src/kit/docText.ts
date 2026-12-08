@@ -7,6 +7,17 @@ export interface DocAnchor {
   /** Up to CONTEXT characters before the quote when it was made. */
   prefix: string;
   suffix: string;
+  /** A live block's id when the comment is on the block rather than on text; quote then describes it. */
+  block?: string;
+  /** A point in the block, as fractions of its width and height. */
+  pin?: BlockPin;
+}
+
+export interface BlockPin {
+  x: number;
+  y: number;
+  /** What was under the point, e.g. a button's text. */
+  label: string;
 }
 
 export const CONTEXT = 32;

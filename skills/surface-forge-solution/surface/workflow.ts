@@ -1,7 +1,8 @@
 import { Type } from "typebox";
 import { defineSurfaceTool, defineWorkflow } from "../../../src/host/workflow.ts";
+import { unansweredComments } from "../../../src/kit/docComments.ts";
 import { docTools } from "../../../src/kit/docTools.ts";
-import { opinionTools } from "../../../src/kit/opinionTools.ts";
+import { opinionTools } from "../../../src/kit/secondOpinions.ts";
 import { Dimension, Lens, OptionFields as KitOptionFields } from "../../../src/kit/schemas.ts";
 import { parseAction, type ForgeAction } from "./actions.ts";
 import { ForgeSession } from "./session.ts";
@@ -110,10 +111,22 @@ const draft = defineSurfaceTool({
   run(session: ForgeSession, params) {
     session.postDraft(params.kind, params.markdown, { final: params.final, path: params.path });
     const tbds = params.markdown.match(/\bTBD\b/g)?.length ?? 0;
+    const owed = unansweredComments(session.state.drafts[params.kind]?.comments ?? [], "surface_forge_doc_comments", "draft", params.kind);
     if (params.final) {
-      return { text: `Posted the final ${params.kind} for approval on the forge Overview. End your turn; the user's verdict arrives as a message.`, details: { kind: params.kind, tbds }, terminate: true };
+      return { text: `Posted the final ${params.kind} for approval on the forge Overview. ${owed || "End your turn; the user's verdict arrives as a message."}`, details: { kind: params.kind, tbds }, terminate: !owed };
     }
-    return { text: `Posted the ${params.kind} draft to the forge Overview (${tbds} TBD${tbds === 1 ? "" : "s"}).`, details: { kind: params.kind, tbds } };
+    return { text: `Posted the ${params.kind} draft to the forge Overview (${tbds} TBD${tbds === 1 ? "" : "s"}).${owed ? ` ${owed}` : ""}`, details: { kind: params.kind, tbds } };
+  },
+});
+
+const readDraft = defineSurfaceTool({
+  name: "surface_forge_read_draft",
+  label: "Read Forge draft",
+  description: "Read the current Forge draft from the page, including browser edits. Use for imported drafts with no file to read.",
+  parameters: Type.Object({ kind: Type.Union([Type.Literal("spec"), Type.Literal("rfc")]) }),
+  run(session: ForgeSession, { kind }) {
+    const markdown = session.state.drafts[kind]?.markdown;
+    return { text: markdown || "No draft has been posted yet." };
   },
 });
 
@@ -122,6 +135,6 @@ export default defineWorkflow<ForgeState, ForgeAction, ForgeSession>({
   title: "forge",
   emptyState: () => emptyState(),
   parseAction,
-  tools: [ask, reply, rfc, draft, ...opinionTools<ForgeSession>("forge"), ...docTools<ForgeSession>("forge")],
+  tools: [ask, reply, rfc, draft, readDraft, ...opinionTools<ForgeSession>("forge"), ...docTools<ForgeSession>("forge")],
   create: (ctx) => new ForgeSession(ctx),
 });

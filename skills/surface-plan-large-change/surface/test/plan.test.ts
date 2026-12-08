@@ -24,7 +24,7 @@ function setup() {
 }
 
 test("a new plan is written outside the checkout, with markdown views regenerated from state.json", async () => {
-  const { plan, worktree, dir, close } = setup();
+  const { plan, worktree, dir, saved, close } = setup();
   try {
     await assert.rejects(plan.open({ worktree }), /name a plan: pass slug to open one, or a title to start a new one/);
     const opened = await plan.open({ worktree, title: "Metering v2", slug: "metering-v2", destination: "Usage is metered per tenant" });
@@ -33,15 +33,15 @@ test("a new plan is written outside the checkout, with markdown views regenerate
     const created = plan.map({ fog: { add: ["How to backfill old usage"] }, nodes: [{ type: "discuss", title: "Where does metering run?" }, { type: "research", title: "What does the billing API accept?", blockedBy: [] }] });
     assert.deepEqual(created, ["N1", "N2"]);
     plan.map({ nodes: [{ type: "discuss", title: "How is usage stored?", blockedBy: ["N1"] }, { type: "task", title: "Can we read prod usage?", fromFog: "F1", checklist: ["Request read access"] }] });
-    await plan.flush();
-    const saved = JSON.parse(readFileSync(join(dir, "state.json"), "utf8"));
-    assert.deepEqual(saved.nodes.map((n: { id: string; mode: string }) => [n.id, n.mode]), [
+    await saved();
+    const state = JSON.parse(readFileSync(join(dir, "state.json"), "utf8"));
+    assert.deepEqual(state.nodes.map((n: { id: string; mode: string }) => [n.id, n.mode]), [
       ["N1", "HIL"],
       ["N2", "AFK"],
       ["N3", "HIL"],
       ["N4", "HIL"],
     ]);
-    assert.equal(saved.fog[0].graduatedTo, "N4");
+    assert.equal(state.fog[0].graduatedTo, "N4");
     const map = readFileSync(join(dir, "map.md"), "utf8");
     assert.match(map, /^<!-- Generated from state.json/);
     assert.match(map, /## Frontier\n- N1 · discuss · HIL: Where does metering run\?\n- N2 · research · AFK/);
@@ -82,7 +82,7 @@ test("a second session reads a locked plan, reports a slice through the inbox, a
     await first.plan.open({ worktree: first.worktree, title: "Metering v2", slug: "metering-v2" });
     first.plan.map({ nodes: [{ type: "discuss", title: "Where does metering run?" }] });
     first.plan.slices([{ title: "Edge meter", deliverable: "Meter", acceptance: ["ok"], touches: [], dependsOn: [], size: "S", mode: "AFK", decisions: ["N1"], brief: "b" }]);
-    await first.plan.flush();
+    await first.saved();
 
     const opened = await second.session.open({ worktree: first.worktree, slug: "metering-v2" });
     assert.equal(opened.readOnly, true);
@@ -134,7 +134,7 @@ test("a second opinion on a node tells the agent where the node lives and how to
     assert.match(message, /^second opinion O1 on N1 Where does metering run\? · pass 1 of 2\nPlan: "Metering v2"/);
     assert.ok(message.includes(join(dir, "decisions", "N1.md")));
     assert.match(message, /Publish its findings unchanged with surface_plan_opinion/);
-    plan.postOpinionFindings("O1", { findings: [{ severity: "High", claim: "Edge cannot see tenant ids" }] });
+    await planWorkflow.tools.find((t) => t.name === "surface_plan_opinion")!.run(plan, { opinionId: "O1", findings: [{ severity: "High", claim: "Edge cannot see tenant ids" }] });
     assert.equal(plan.state.plan!.opinions[0].status, "triage");
     await assert.rejects(plan.handleAction({ type: "opinion.request", targetKind: "nope", targetId: "x", model: "m", prompt: "p" }), /cannot target "nope"/);
   } finally {
@@ -143,7 +143,7 @@ test("a second opinion on a node tells the agent where the node lives and how to
 });
 
 test("comments on an artifact survive the agent's revision, go out as one batch, and the user's edits rewrite its file", async () => {
-  const { plan, worktree, messages, dir, close } = setup();
+  const { plan, worktree, messages, dir, saved, close } = setup();
   try {
     await plan.open({ worktree, title: "Metering v2", slug: "metering-v2" });
     await plan.artifact("rfc", "# RFC\n\nWe meter at the edge.\n", false);
@@ -160,7 +160,7 @@ test("comments on an artifact survive the agent's revision, go out as one batch,
     assert.equal(plan.state.plan!.artifacts.rfc!.comments![0].status, "done");
 
     await plan.handleAction({ type: "doc.edit", ...doc, markdown: "# RFC\n\nWe meter in the API.\n" });
-    await plan.flush();
+    await saved();
     assert.equal(readFileSync(join(dir, "artifacts", "rfc.md"), "utf8"), "# RFC\n\nWe meter in the API.\n");
     await assert.rejects(plan.handleAction({ type: "doc.edit", docKind: "finding", docId: "N1", markdown: "x" }), /unknown node "N1"/);
   } finally {
@@ -182,6 +182,38 @@ test("starting research records the request, and the agent's run, findings and p
     plan.node("N1", { run: { status: "done" }, result: { markdown: "Batches of 1,000." } });
     plan.ask("N1", choice());
     assert.deepEqual(thread().slice(1), ["agent: Started: reading the docs", "agent: The findings are in.", "agent: Proposed 2 options; I recommend In the API. Pick one above."]);
+  } finally {
+    await close();
+  }
+});
+
+test("approved slices export to a tracker; their tickets survive a revision and keep the approval", async () => {
+  const { plan, worktree, dir, messages, saved, close } = setup();
+  try {
+    await plan.open({ worktree, title: "Metering v2", slug: "metering-v2" });
+    plan.map({ nodes: [{ type: "discuss", title: "Where does metering run?" }] });
+    const slice = { title: "Edge meter", deliverable: "Meter", acceptance: ["ok"], touches: [], dependsOn: [], size: "S" as const, mode: "AFK" as const, decisions: ["N1"], brief: "b" };
+    plan.slices([slice, { ...slice, title: "Backfill", dependsOn: ["S1"] }]);
+    await assert.rejects(plan.handleAction({ type: "slices.export", tracker: "beads" }), /approve the slices before exporting them/);
+    await plan.handleAction({ type: "slices.approve" });
+    await plan.handleAction({ type: "slices.export", tracker: "beads" });
+    assert.match(messages.at(-1)!.content, /^export the slices to beads\n/);
+    assert.match(messages.at(-1)!.content, /No epic in beads yet\.\nS1 Edge meter: no ticket\. Brief: .*slices\/S1\.md\./);
+
+    plan.tickets({ tracker: "beads", epic: { id: "bd-a3f8" }, slices: [{ sliceId: "S1", id: "bd-a3f8.1" }, { sliceId: "S2", id: "bd-a3f8.2" }] });
+    assert.ok(plan.state.plan!.slicesApprovedAt, "recording tickets keeps the approval");
+    assert.throws(() => plan.tickets({ tracker: "beads", epic: { id: "bd-a3f8" }, slices: [{ sliceId: "S9", id: "bd-x" }] }), /unknown slice "S9"/);
+    await plan.handleAction({ type: "slices.export", tracker: "beads" });
+    assert.match(messages.at(-1)!.content, /Epic: bd-a3f8\.\nS1 Edge meter: bd-a3f8\.1\./);
+    await saved();
+    assert.match(readFileSync(join(dir, "slices", "S1.md"), "utf8"), /## Ticket\nbeads bd-a3f8\.1, under bd-a3f8/);
+    assert.match(readFileSync(join(dir, "map.md"), "utf8"), /Tracked in beads under bd-a3f8\./);
+
+    plan.slices([{ ...slice, id: "S1", brief: "revised" }]);
+    assert.equal(plan.state.plan!.slices[0].ticket?.id, "bd-a3f8.1");
+
+    plan.tickets({ tracker: "linear", epic: { id: "metering-v2", url: "https://linear.app/p/metering-v2" }, slices: [] });
+    assert.equal(plan.state.plan!.slices[0].ticket, undefined, "a beads ticket does not carry over to Linear");
   } finally {
     await close();
   }

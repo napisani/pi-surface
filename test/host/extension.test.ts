@@ -1,12 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { addLocalWork, makeRepo } from "../review/fixtures.ts";
 import { browserArgv, configuredBrowser, defaultBrowser } from "../../extension/browser.ts";
 import { registerSurface, WORKFLOWS } from "../../extension/index.ts";
 import { Type } from "typebox";
 import { defineSurfaceTool, SurfaceError } from "../../src/host/workflow.ts";
 import { fakePi } from "../harness.ts";
 import { postAction } from "../sse.ts";
-import { counter } from "./counter.ts";
+import { counter, type CounterSession } from "./counter.ts";
 
 process.env.SURFACE_NO_OPEN = "1";
 
@@ -105,6 +110,53 @@ test("/surface stop closes the server and clears its links; state survives and /
   }
 });
 
+test("direct local comparisons choose the requested base without waking Pi or changing the worktree", async (t) => {
+  const { root } = makeRepo();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  addLocalWork(root);
+  const gitStatus = () => execFileSync("git", ["status", "--porcelain"], { cwd: root, encoding: "utf8" });
+  const before = gitStatus();
+  const file = join(root, "src", "auth.ts");
+  const original = readFileSync(file, "utf8");
+  const host = fakePi({}, join(root, "src"));
+  registerSurface(host.pi);
+  await host.emit("session_start");
+  try {
+    await host.command("surface", "review --uncommitted");
+    assert.match(host.execs.at(-1)?.args.at(-1) ?? "", /\/review\/$/);
+    assert.ok(host.active().includes("surface_review_walkthrough"));
+    await host.command("surface", "review --branch main");
+    assert.equal(host.execs.length, 2);
+    assert.equal(host.sent.length, 0);
+    assert.equal(gitStatus(), before);
+    assert.equal(readFileSync(file, "utf8"), original);
+  } finally {
+    await host.emit("session_shutdown");
+  }
+});
+
+test("annotate opens a file and the last assistant reply as read-only snapshots in the session", async (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), "surface-annotate-test-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  writeFileSync(join(cwd, "A test.md"), "A Markdown file");
+  const host = fakePi({ surface: { artifacts: { root: join(cwd, "unused") } } }, cwd);
+  registerSurface(host.pi);
+  await host.emit("session_start");
+  try {
+    await host.command("surface", 'annotate "A test.md"');
+    const link = host.execs.at(-1)?.args.at(-1) ?? "";
+    const id = new URL(link).hash.split("=")[1];
+    assert.equal((await postAction(link.replace(/#.*$/, ""), { type: "doc.edit", docKind: "annotation", docId: id, markdown: "Changed" })).status, 400);
+    assert.equal(readFileSync(join(cwd, "A test.md"), "utf8"), "A Markdown file");
+    await host.command("surface", "annotate --last", [{ type: "message", id: "reply1", message: { role: "assistant", content: [{ type: "text", text: "The last reply" }] } }]);
+    assert.notEqual(host.execs.at(-1)?.args.at(-1), link);
+    assert.equal(host.sent.length, 0);
+    assert.match(JSON.stringify(host.entries), /The last reply/);
+  } finally {
+    await host.emit("session_shutdown");
+  }
+});
+
 test("the surface.browser setting picks the program and argv; {url} is filled in or appended", () => {
   const tmux = { command: "tmux", args: ["new-window", "-n", "surface", "terminal-browser", "open", "{url}"] };
   assert.deepEqual(configuredBrowser({ surface: { browser: tmux } }), tmux);
@@ -179,11 +231,31 @@ test("an always-declared tool is active from the start and runs without opening 
 test("the extension registers every workflow's tools under the surface prefix", async () => {
   const host = fakePi();
   registerSurface(host.pi);
-  assert.deepEqual(WORKFLOWS.map((w) => w.id), ["forge", "review", "feedback", "plan", "entropy"]);
+  assert.deepEqual(WORKFLOWS.map((w) => w.id), ["forge", "review", "review-inbox", "feedback", "plan", "entropy", "keybindings", "artifact"]);
   assert.ok([...host.tools.keys()].every((name) => name.startsWith("surface_")));
   assert.deepEqual(
     [...host.tools.values()].filter((t) => t.defaultActive).map((t) => t.name),
-    ["surface_forge_ask", "surface_review_open", "surface_feedback_open", "surface_plan_open", "surface_plan_slice_report", "surface_entropy_findings"],
+    ["surface_forge_ask", "surface_review_open", "surface_review_inbox_open", "surface_feedback_open", "surface_plan_open", "surface_plan_slice_report", "surface_entropy_findings", "surface_keybindings_open", "surface_artifact_open"],
   );
-  assert.equal(host.tools.size, 38);
+  assert.equal(host.tools.size, 56);
+});
+
+test("a tool whose save fails becomes a tool error, though the tool itself never waits for its saves", async () => {
+  const saving = counter("saving");
+  const save = defineSurfaceTool({
+    name: "surface_saving_save",
+    label: "save",
+    description: "save",
+    parameters: Type.Object({}),
+    run(session: CounterSession) {
+      session.ctx.save("the counter", () => Promise.reject(new Error("disk full")));
+      return { text: "saved" };
+    },
+  });
+  const host = fakePi();
+  registerSurface(host.pi, [{ ...saving, tools: [...saving.tools, save] }]);
+  await host.emit("session_start");
+  await host.tools.get("surface_saving_open")!.execute("c1", {});
+  await assert.rejects(host.tools.get("surface_saving_save")!.execute("c2", {}), /^Error: could not save the counter: disk full$/);
+  await host.emit("session_shutdown");
 });

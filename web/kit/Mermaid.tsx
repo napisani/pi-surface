@@ -1,5 +1,6 @@
 import type mermaidApi from "mermaid";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { DiagramViewer } from "./DiagramViewer.tsx";
 import css from "./Mermaid.module.css";
 
 type MermaidApi = typeof mermaidApi;
@@ -45,21 +46,17 @@ function loadMermaid(): Promise<MermaidApi> {
 }
 
 export function Mermaid({ source }: { source: string }) {
-  const host = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
-  const [rendered, setRendered] = useState<string | null>(null);
+  const [drawn, setDrawn] = useState<{ source: string; svg: string } | null>(null);
   useEffect(() => {
     let current = true;
     loadMermaid()
       .then((m) => m.render(`mer-${diagrams++}`, source))
       .then(({ svg }) => {
-        if (!current || !host.current) {
-          return;
+        if (current) {
+          setDrawn({ source, svg });
+          setError(null);
         }
-        // mermaid's strict security level sanitizes the SVG it returns.
-        host.current.innerHTML = svg;
-        setRendered(source);
-        setError(null);
       })
       .catch((e: Error) => current && setError(e.message));
     return () => {
@@ -69,8 +66,8 @@ export function Mermaid({ source }: { source: string }) {
   return (
     <>
       {error !== null ? <pre className={css.error}>{`${error}\n\n${source}`}</pre> : null}
-      {rendered !== source && error === null ? <span className={css.pending}>rendering diagram…</span> : null}
-      <div ref={host} className={css.mermaid} hidden={error !== null} />
+      {drawn?.source !== source && error === null ? <span className={css.pending}>rendering diagram…</span> : null}
+      {drawn !== null && error === null ? <DiagramViewer svg={drawn.svg} /> : null}
     </>
   );
 }

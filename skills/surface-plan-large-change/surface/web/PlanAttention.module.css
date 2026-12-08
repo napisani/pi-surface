@@ -1,0 +1,5 @@
+.panel { margin-bottom: 0.9rem; }
+.panel h3 { margin-top: 0; }
+.panel ul { margin: 0; padding: 0; list-style: none; }
+.panel li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem; }
+.panel li span { color: var(--dim); }

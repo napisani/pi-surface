@@ -2,7 +2,7 @@
 // people, grep and other agents can read a plan without the page. Pure, so the
 // Node tests cover it.
 import type { Graph } from "../../../src/kit/code.ts";
-import { frontier, isBlocked, type Plan, type PlanNode, type Slice } from "./state.ts";
+import { frontier, isBlocked, TRACKER_NAMES, type Plan, type PlanNode, type Slice, type Ticket } from "./state.ts";
 
 const GENERATED = "<!-- Generated from state.json by surface-plan-large-change. Edits here are overwritten; change the plan on its page. -->";
 
@@ -14,6 +14,8 @@ function nodeState(plan: Plan, node: PlanNode): string {
 }
 
 const bullet = (items: readonly string[], empty: string) => (items.length ? items.map((i) => `- ${i}`).join("\n") : `_${empty}_`);
+
+const ticketRef = (t: Ticket) => (t.url ? `[${t.id}](${t.url})` : t.id);
 
 function renderMap(plan: Plan): string {
   const decided = plan.decisions.filter((d) => d.status === "decided");
@@ -41,7 +43,8 @@ function renderMap(plan: Plan): string {
     bullet(plan.outOfScope, "nothing named"),
     "",
     "## Slices",
-    bullet(plan.slices.map((s) => `${s.id} · ${s.status} · ${s.size}: ${s.title} ([brief](slices/${s.id}.md))`), "not broken down yet"),
+    ...(plan.tracker ? [`Tracked in ${TRACKER_NAMES[plan.tracker.kind]} under ${ticketRef(plan.tracker.epic)}.`, ""] : []),
+    bullet(plan.slices.map((s) => `${s.id} · ${s.status} · ${s.size}: ${s.title} ([brief](slices/${s.id}.md))${s.ticket ? ` · ${ticketRef(s.ticket)}` : ""}`), "not broken down yet"),
     "",
   ].join("\n");
 }
@@ -110,6 +113,7 @@ function renderSlice(plan: Plan, slice: Slice): string {
     slice.brief,
     "",
     ...(slice.forgeSpec ? ["## Spec", `Designed in forge: ${slice.forgeSpec}`, ""] : []),
+    ...(slice.ticket && plan.tracker ? ["## Ticket", `${TRACKER_NAMES[plan.tracker.kind]} ${ticketRef(slice.ticket)}, under ${ticketRef(plan.tracker.epic)}`, ""] : []),
     "## Reporting back",
     `When you start, finish, or find an assumption here was wrong, call surface_plan_slice_report with plan "${plan.slug}" and sliceId "${slice.id}".`,
     "",

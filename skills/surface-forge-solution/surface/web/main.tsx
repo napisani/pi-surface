@@ -1,4 +1,4 @@
-import { mountWorkflow } from "../../../../web/kit/shell.tsx";
+import { mountWorkflow } from "../../../../web/kit/mountWorkflow.ts";
 import type { ForgeState } from "../state.ts";
 import { ForgePage } from "./ForgePage.tsx";
 

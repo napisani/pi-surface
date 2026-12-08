@@ -64,7 +64,7 @@ function ArtifactCard({ kind, plan }: { kind: ArtifactKind; plan: Plan }) {
   const waiting = written && artifact?.final && !artifact.review;
   return (
     <Panel>
-      <div className={css.head}>
+      <div className={css.head} id={`draft-${kind}`} tabIndex={-1}>
         <h3>{ARTIFACT_NAMES[kind]}</h3>
         <Status plan={plan} artifact={artifact} />
         <Button size="small" disabled={busy || artifact?.writing} onClick={() => void post({ type: "artifact.request", kind }, `artifact:${kind}`)}>

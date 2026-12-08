@@ -1,4 +1,4 @@
-import { mountWorkflow } from "../../../../web/kit/shell.tsx";
+import { mountWorkflow } from "../../../../web/kit/mountWorkflow.ts";
 import type { EntropyState } from "../state.ts";
 import { EntropyPage } from "./EntropyPage.tsx";
 

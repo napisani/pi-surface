@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { after, before, test } from "node:test";
 import { runWorkflow } from "../../../../test/harness.ts";
 import reviewWorkflow from "../workflow.ts";
-import { fakeGh, findingsInput, makeRepo } from "./fixtures.ts";
+import { fakeGh, findingsInput, makeRepo } from "../../../../test/review/fixtures.ts";
 
 const repo = makeRepo();
 let gh: ReturnType<typeof fakeGh>;
@@ -71,6 +71,41 @@ test("a comment posts to GitHub only when the page asks, and a rejected post can
   }
 });
 
+test("a PR verdict posts one review at the shown commit, only when the page asks", async () => {
+  const { review, messages, replay, close } = harness();
+  try {
+    await review.open(PINNED);
+    await assert.rejects(review.handleAction({ type: "pr.review", event: "REQUEST_CHANGES", body: "  " }), /needs a comment/);
+    assert.equal(review.state.verdicts.length, 0);
+
+    await review.handleAction({ type: "pr.review", event: "APPROVE", body: "" });
+    assert.equal(review.state.verdicts[0].status, "posting");
+    await assert.rejects(review.handleAction({ type: "pr.review", event: "APPROVE", body: "" }), /already being submitted/);
+    await review.idle;
+    assert.deepEqual(gh.posts().at(-1), { endpoint: "repos/acme/widgets/pulls/42/reviews", body: { commit_id: repo.headSha, event: "APPROVE" } });
+    assert.equal(review.state.verdicts[0].status, "posted");
+    assert.match(review.state.verdicts[0].url ?? "", /pullrequestreview-/);
+
+    await review.handleAction({ type: "pr.review", event: "COMMENT", body: "FAIL" });
+    await review.idle;
+    assert.equal(review.state.verdicts[1].status, "failed");
+    assert.equal(messages.length, 0, "a verdict never wakes the agent");
+    assert.deepEqual(replay(), review.state);
+  } finally {
+    await close();
+  }
+});
+
+test("local changes have no PR to review", async () => {
+  const { review, close } = harness();
+  try {
+    await review.open({ worktree: repo.root, base: repo.baseSha });
+    await assert.rejects(review.handleAction({ type: "pr.review", event: "APPROVE", body: "" }), /need a PR/);
+  } finally {
+    await close();
+  }
+});
+
 test("a checkout that is not at the PR head is refused", async () => {
   const { review, close } = harness();
   execFileSync("git", ["checkout", "-q", "main"], { cwd: repo.root });
@@ -132,11 +167,44 @@ test("review, auto-comment, assist and questions wake the agent; its tools fill 
     assert.equal(review.state.review.findings[1].visuals.length, 1);
 
     await review.handleAction({ type: "walkthrough.run" });
-    review.postWalkthrough({ title: "Tour", summary: "One stop.", steps: [{ title: "Compare", body: "Loose now.", ref: { path: "src/auth.ts", rev: "head", startLine: 3, endLine: 3 } }] });
+    review.postWalkthrough({ title: "Tour", summary: "One stop.", steps: [{ title: "Compare", body: "Loose now.", refs: [{ path: "src/auth.ts", rev: "head", startLine: 3, endLine: 3 }] }] });
     assert.equal(review.state.walkthrough.steps[0].id, "S1");
     assert.equal(messages.length, 6);
 
     // Persisted op batches alone must rebuild the same document.
+    assert.deepEqual(replay(), review.state);
+  } finally {
+    await close();
+  }
+});
+
+test("a finding outside the diff drafts a PR-level comment that names and links its lines", async () => {
+  const { review, messages, replay, close } = harness();
+  try {
+    await review.open(PINNED);
+    const input = findingsInput();
+    input.findings[1].primary = { path: "src/logger.ts", rev: "head", startLine: 10, endLine: 12 };
+    review.postFindings(input);
+    const link = `https://github.com/acme/widgets/blob/${repo.headSha}/src/logger.ts#L10-L12`;
+
+    await review.handleAction({ type: "finding.draft", findingId: "F2" });
+    const seeded = review.state.comments[0];
+    assert.equal(seeded.anchor, undefined);
+    assert.equal(seeded.body, `\`src/logger.ts:10-12\`: \`log\` is not imported.\n\n${link}`);
+
+    await review.handleAction({ type: "findings.autoComment", findingIds: ["F1", "F2"] });
+    assert.match(messages[0].content, new RegExp(`outside the diff[\\s\\S]*- F2: ${link.replace(/[.?]/g, "\\$&")}`));
+    assert.doesNotMatch(messages[0].content, /- F1: http/);
+    const id = review.draftComment({ findingId: "F2", body: `\`src/logger.ts:10-12\` never exports \`log\`. ${link}` });
+    assert.equal(review.state.comments.find((c) => c.id === id)?.anchor, undefined);
+
+    await review.handleAction({ type: "comment.post", commentId: seeded.id });
+    await review.idle;
+    const posted = review.state.comments[0];
+    assert.equal(posted.status, "posted");
+    assert.match(posted.url ?? "", /#issuecomment-/);
+    assert.deepEqual(gh.posts().at(-1), { endpoint: "repos/acme/widgets/issues/42/comments", body: { body: seeded.body } });
+    assert.ok(!review.state.remote.some((r) => r.id === posted.githubId), "a PR-level comment is not a review thread");
     assert.deepEqual(replay(), review.state);
   } finally {
     await close();
@@ -155,11 +223,12 @@ test("questions about lines or walkthrough steps reach the agent with their thre
     assert.match(messages[1].content, /Thread so far:\nuser: Why log here\?\nyou: To trace failed checks\.\nQuestion: Is it hot\?/);
     await review.handleAction({ type: "question.resolve", questionId: "Q1", resolved: true });
 
-    review.postWalkthrough({ title: "Tour", summary: "s", steps: [{ title: "Compare", body: "b", ref }] });
+    await assert.rejects(async () => review.postWalkthrough({ title: "Tour", summary: "s", steps: [{ title: "Compare", body: "b", refs: [] }] }), /needs 1-8 refs/);
+    review.postWalkthrough({ title: "Tour", summary: "s", steps: [{ title: "Compare", body: "b", refs: [ref, { path: "src/auth.test.ts", rev: "head", startLine: 1, endLine: 1 }] }] });
     await review.handleAction({ type: "question.ask", stepId: "S1", text: "What did this replace?" });
     assert.match(messages[2].content, /walkthrough step "Compare"/);
-    assert.deepEqual(review.state.questions[1].ref, ref, "a step question points at the step's code");
-    review.postWalkthrough({ title: "Tour 2", summary: "s", steps: [{ title: "Other", body: "b", ref }] });
+    assert.deepEqual(review.state.questions[1].ref, ref, "a step question points at the step's first range");
+    review.postWalkthrough({ title: "Tour 2", summary: "s", steps: [{ title: "Other", body: "b", refs: [ref] }] });
     assert.equal(review.state.questions[1].stepId, undefined);
     assert.equal(review.state.questions[1].stepTitle, "Compare");
     await assert.rejects(review.handleAction({ type: "question.ask", stepId: "S9", text: "?" }), /unknown walkthrough step/);

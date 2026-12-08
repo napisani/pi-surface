@@ -1,0 +1,5 @@
+[
+  { "id": "new-tab", "key": "T", "mods": ["Ctrl", "Shift"], "action": "Open a terminal tab" },
+  { "id": "close-tab", "key": "W", "mods": ["Ctrl", "Shift"], "action": "Close the current tab" },
+  { "id": "find", "key": "F", "mods": ["Ctrl", "Shift"], "action": "Find text in the terminal" }
+]

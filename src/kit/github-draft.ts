@@ -34,9 +34,14 @@ export function newDraft(body: string, now: string, options: { assisting?: boole
   return draft;
 }
 
+/** Whether the user can edit the draft or retry a failed post. */
+export function isEditableDraft({ status }: Pick<GitHubDraft, "status">): boolean {
+  return status === "draft" || status === "failed";
+}
+
 /** Throws unless the draft can still change on the page. */
 export function checkEditable(draft: GitHubDraft, label: string): void {
-  if (draft.status === "posted" || draft.status === "posting") {
+  if (!isEditableDraft(draft)) {
     throw new SurfaceError(`${label} is already ${draft.status}; edit it on GitHub`);
   }
 }

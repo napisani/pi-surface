@@ -2,9 +2,9 @@ import { Type, type Static, type TProperties } from "typebox";
 import { decodeAction, trimmed, type Json } from "../../../src/host/decode.ts";
 import { applyPatch, type PatchOp } from "../../../src/host/patch.ts";
 import { SurfaceError } from "../../../src/host/workflow.ts";
-import type { OpinionTarget, TargetInfo } from "../../../src/kit/opinion.ts";
+import type { TargetInfo } from "../../../src/kit/opinion.ts";
 import { DOC_ACTIONS, isDocAction, resolveDocAction, type DocAction, type DocScope } from "../../../src/kit/docActions.ts";
-import { isOpinionAction, OPINION_ACTIONS, resolveOpinionAction, type OpinionScope } from "../../../src/kit/opinionActions.ts";
+import { isOpinionAction, OPINION_ACTIONS, resolveOpinionAction, type OpinionScope } from "../../../src/kit/secondOpinions.ts";
 import {
   addThreadMessage,
   awaitingApproval,
@@ -42,7 +42,7 @@ const ACTIONS = {
   revisit: action("revisit", { decisionId: Id }),
   rfc: action("rfc", { requested: Type.Boolean() }),
   draft: action("draft", { kind: Kind }),
-  "draft.review": action("draft.review", { kind: Kind, verdict: Type.Enum(["approve", "approveWithRfc", "changes"]), note: OptionalText }),
+  "draft.review": action("draft.review", { kind: Kind, revision: Type.Integer({ minimum: 0 }), verdict: Type.Enum(["approve", "approveWithRfc", "changes"]), note: OptionalText }),
   ...OPINION_ACTIONS,
   ...DOC_ACTIONS,
 };
@@ -155,7 +155,7 @@ export interface Resolution {
 
 /** What a second opinion on a forge question or draft reviews, and how its author revises it. */
 function opinionScope(state: ForgeState): OpinionScope<ForgeState> {
-  const brief = (kind: string, id: string): TargetInfo => {
+  const info = (kind: string, id: string): TargetInfo => {
     if (kind === "question") {
       const q = questionOf(state, id);
       const options = q.options.map((o) => `- ${o.id} ${o.label}${o.recommended ? " (recommended)" : ""}: ${o.description} Pros: ${o.pros.join("; ")}. Cons: ${o.cons.join("; ")}.`);
@@ -179,9 +179,8 @@ function opinionScope(state: ForgeState): OpinionScope<ForgeState> {
   return {
     list: opinionsPtr,
     opinions: state.opinions,
-    target: (kind, id): OpinionTarget => ({ kind, id, label: brief(kind, id).label }),
-    brief: (t) => brief(t.kind, t.id).brief,
-    tools: { findings: "surface_forge_opinion", update: "surface_forge_opinion_update" },
+    info,
+    tools: "surface_forge",
   };
 }
 
@@ -251,11 +250,18 @@ export function resolveAction(state: ForgeState, action: ForgeAction, now: strin
       return { ops, message: { content, details: action } };
     }
     case "draft":
+      if (state.existingSource) {
+        return {
+          ops: requestDraft(state, action.kind, now),
+          message: { content: `revise the existing ${DRAFT_NAMES[action.kind]} from ${state.existingSource}. Do not start an interview or edit the imported file. Read it with surface_forge_read_draft. Republish with surface_forge_draft (kind "${action.kind}", final true).`, details: action },
+        };
+      }
       return { ops: requestDraft(state, action.kind, now), message: { content: draftRequest(state, action.kind), details: action } };
     case "draft.review": {
-      const ops = reviewDraft(state, action.kind, action.verdict, action.note, now);
+      const ops = reviewDraft(state, action.kind, action.revision, action.verdict, action.note, now);
       const after = applyPatch(structuredClone(state), ops);
-      return { ops, message: { content: reviewMessage(after, action.kind, action.verdict, action.note), details: action } };
+      const context = state.existingSource ? `\nThis is an imported draft from ${state.existingSource}. Use surface_forge_read_draft for the current snapshot. Keep the source unchanged and publish requested revisions with surface_forge_draft (final true). Approval is review only. Do not start implementation.` : "";
+      return { ops, message: { content: reviewMessage(after, action.kind, action.verdict, action.note) + context, details: action } };
     }
   }
 }

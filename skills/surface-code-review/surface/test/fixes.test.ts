@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Finding } from "../../../../src/kit/findings.ts";
-import type { ChangeRequest } from "../state.ts";
-import { fixRequests } from "../web/fixes.ts";
+import type { ChangeRequest } from "../../../../src/kit/review/state.ts";
+import { fixRequests } from "../../../../web/kit/review/fixes.ts";
 
 const finding = (id: string, title: string): Finding => ({
   id,

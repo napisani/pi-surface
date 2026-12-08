@@ -16,7 +16,8 @@ export function FeedbackSendControl() {
       sent={useFeedback(selectSent)}
       round={useFeedback(selectRound)}
       noun={NOUN}
-      working="Agent is fixing, round"
+      working="Pi is fixing, round"
+      destination="Pi"
       onSend={() => void post({ type: "fixes.send" }, "send")}
       onRecall={() => void post({ type: "fixes.recall" })}
     />

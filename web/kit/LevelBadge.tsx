@@ -1,5 +1,6 @@
 import type { Level } from "../../src/kit/levels.ts";
-import { Badge, LEVEL_TONE } from "./primitives/Badge.tsx";
+import { Badge } from "./primitives/Badge.tsx";
+import { LEVEL_TONE } from "./primitives/badgeTones.ts";
 
 /** A Low/Medium/High rating, colored so High stands out. */
 export function LevelBadge({ name, level, title }: { name: string; level: Level; title: string }) {

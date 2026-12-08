@@ -64,6 +64,6 @@ test("a question about the reply posts reply.ask and its thread shows on the car
   assert.ok(screen.getByText("Why name the commit?"));
   assert.ok(screen.getByText(/The agent is reading the reply/));
   fireEvent.change(screen.getByPlaceholderText(/Ask about this reply/), { target: { value: "Is it too long?" } });
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Ask" })));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Send to Pi" })));
   assert.deepEqual(posts.at(-1), { action: { type: "reply.ask", itemId: "PF-1", text: "Is it too long?" }, key: "reply-ask-PF-1" });
 });

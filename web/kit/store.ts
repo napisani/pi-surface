@@ -7,15 +7,18 @@ import { messageOf, type SurfaceAction } from "../../src/host/workflow.ts";
 import { serverError } from "./hooks/fetchText.ts";
 import { createValueStore, useValue, type ValueStore } from "./valueStore.ts";
 
-export interface PageStore<S> {
+interface ReadStore<S> {
   get(): S | null;
+  subscribe(listener: () => void): () => void;
+  /** Changes when the code the page shows changes; blob and diff caches key on it. */
+  revision(): string;
+}
+
+export interface PageStore<S> extends ReadStore<S> {
   /** Replaces the state with a STATE_SNAPSHOT. */
   set(snapshot: S): void;
   /** Applies a STATE_DELTA; throws on a bad op and keeps the previous state. */
   apply(delta: readonly PatchOp[]): void;
-  subscribe(listener: () => void): () => void;
-  /** Changes when the code the page shows changes; blob and diff caches key on it. */
-  revision(): string;
 }
 
 export function createStore<S>(revisionKey?: (state: S) => string): PageStore<S> {
@@ -85,7 +88,8 @@ export class PageStatus {
 export type PostFn = (action: SurfaceAction, key?: string) => Promise<boolean>;
 
 interface Surface {
-  store: PageStore<unknown>;
+  store: ReadStore<unknown>;
+  scope?: string;
   status: PageStatus;
   post: PostFn;
   drafts: Map<string, ValueStore<string>>;
@@ -137,9 +141,42 @@ function useSurfaceContext(): Surface {
   return surface;
 }
 
+/** Gives a nested page its own state slice, routes, actions, and draft keys. */
+export function SurfaceSlice<S>(props: { scope: string; select: () => S | null; revision: (s: S) => string; children: ReactNode }) {
+  const parent = useSurfaceContext();
+  const { scope, select, revision } = props;
+  const value = useMemo<Surface>(() => ({
+    scope,
+    store: {
+      get: select,
+      subscribe: parent.store.subscribe,
+      revision: () => {
+        const state = select();
+        return state === null ? "" : JSON.stringify([scope, revision(state)]);
+      },
+    },
+    post: (action, key) => {
+      const envelope: SurfaceAction & { scope: string; action: SurfaceAction } = { type: "scoped", scope, action };
+      return parent.post(envelope, key ? `${scope}:${key}` : undefined);
+    },
+    status: parent.status,
+    drafts: parent.drafts,
+  }), [parent, scope, select, revision]);
+  return createElement(SurfaceContext.Provider, { value }, props.children);
+}
+
+export function useRouteScope(): string | undefined {
+  return useSurfaceContext().scope;
+}
+
+export function textRoute(name: string, scope: string | undefined, params: Record<string, string> = {}): string {
+  const query = new URLSearchParams(scope ? { ...params, scope } : params).toString();
+  return query ? `r/${name}?${query}` : `r/${name}`;
+}
+
 /** Typed hooks for one workflow's state and actions. */
 export function createSurfaceHooks<S, A extends SurfaceAction>() {
-  const stateOf = (store: PageStore<unknown>): S => {
+  const stateOf = (store: ReadStore<unknown>): S => {
     const state = store.get();
     if (state === null) {
       throw new Error("the page read its state before the first snapshot");
@@ -165,22 +202,23 @@ export function createSurfaceHooks<S, A extends SurfaceAction>() {
 
 /** Drafts belong to the page and context, not a component that navigation may unmount. */
 export function useDraft(key: string, initial = ""): [string, (text: string) => void] {
-  const { drafts } = useSurfaceContext();
+  const { drafts, scope } = useSurfaceContext();
+  const draftKey = scope ? JSON.stringify([scope, key]) : key;
   const draft = useMemo(() => {
-    let value = drafts.get(key);
+    let value = drafts.get(draftKey);
     if (!value) {
       value = createValueStore(initial);
-      drafts.set(key, value);
+      drafts.set(draftKey, value);
     }
     return value;
-  }, [drafts, key, initial]);
+  }, [drafts, draftKey, initial]);
   return [useValue(draft), draft.set];
 }
 
 /** True while the action posted under this key is in flight. */
 export function usePending(key: string): boolean {
-  const { status } = useSurfaceContext();
-  const read = useCallback(() => status.isPending(key), [status, key]);
+  const { status, scope } = useSurfaceContext();
+  const read = useCallback(() => status.isPending(scope ? `${scope}:${key}` : key), [status, scope, key]);
   return useSyncExternalStore(status.subscribe, read, read);
 }
 

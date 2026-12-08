@@ -1,10 +1,12 @@
 ---
 name: surface-plan-large-change
-description: Plan a change too large for one agent session on the pi-surface browser page, across many sessions. Explores the problem space, settles the high-leverage architecture decisions first (as a map of questions with research and spikes run by subagents), breaks the route into slices small enough to build and review one at a time, writes the RFC, architecture doc and decision log for team buy-in, and tracks slices as other sessions report back. Supports second opinions from another model on anything it writes. Needs the pi-surface extension.
+description: Plan a change too large for one agent session on the pi-surface browser page, across many sessions. Explores the problem space, settles the high-leverage architecture decisions first (as a map of questions with research and spikes run by subagents), breaks the route into slices small enough to build and review one at a time, exports approved slices to a beads epic or Linear issues, writes the RFC, architecture doc and decision log for team buy-in, and tracks slices as other sessions report back. Supports second opinions from another model on anything it writes. Needs the pi-surface extension.
 disable-model-invocation: true
 ---
 
 # Plan a large change
+
+Open or start the durable plan with `surface_plan_open`. Write plan documents, not product code. Stop after publishing the current request or when the frontier needs the user’s decision.
 
 The big brother of `surface-forge-solution`. Forge designs one change that fits a session. This skill decides the route for an effort that spans many: what to build, how the architecture changes, and how to cut the work into slices. Then it hands slices to forge or to implementation sessions and tracks what comes back. The engineer chose this skill over forge; take that as given.
 
@@ -51,6 +53,7 @@ Each user action on the page arrives as a message starting `Surface · plan ·`,
 | work the frontier | Start AFK runs, then post the most leveraged HIL node's options. | `surface_plan_node`, `surface_plan_ask` |
 | update the architecture | Step 4. | `surface_plan_architecture` |
 | break the plan into slices | Step 5. | `surface_plan_slices` |
+| export the slices to beads / Linear | Step 7. | the tracker's tools, then `surface_plan_tickets` |
 | design Sn in forge | Start a forge session for the slice with its relied-on decisions locked; record the approved spec's path on the slice. | `surface_forge_ask`, then `surface_plan_slices` |
 | write the RFC / architecture doc / decision log | Step 6. | `surface_plan_artifact` |
 | second opinion On · corrections · question about On.k | Per [Second opinions](#second-opinions). | `surface_plan_opinion`, `surface_plan_opinion_update` |
@@ -70,6 +73,10 @@ When the frontier is empty and the fog left is out of the way of the destination
 ## 6. Artifacts
 
 Write each artifact the user asks for from the decided nodes, the architecture and the slices, per [references/artifacts.md](references/artifacts.md), and publish it with `surface_plan_artifact` (`final: true` when complete; the user approves it on the page). The session saves it under the plan's `artifacts/`.
+
+## 7. Export
+
+When the user exports approved slices, create or sync the tracker's epic and one ticket per slice per [references/export.md](references/export.md), then record them with `surface_plan_tickets`. Recording keeps the approval; revising slices with `surface_plan_slices` keeps their tickets.
 
 ## Second opinions
 

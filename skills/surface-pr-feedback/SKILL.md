@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 # Web address PR feedback
 
+Resolve the PR and worktree, then call `surface_feedback_open`. Edit only for an approved fix round. Stop after publishing the requested result. The user commits, pushes and posts.
+
 Write page text with short sentences and concrete words. Name the reviewer's concern, the code that supports it, and the consequence. Cut filler, inflated claims, and commentary that tells the reader what to think.
 
 You put the PR's feedback on the page with `surface_feedback_open`, triage it, then serve the user's requests from the page. The page belongs to the user. They read, decide, commit, push and post. You do the work behind its buttons.

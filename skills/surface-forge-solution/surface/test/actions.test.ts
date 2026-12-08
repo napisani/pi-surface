@@ -95,9 +95,9 @@ test("a draft request lists every decision's status and asks for TBD markers", (
 });
 
 test("parseAction accepts a draft review and rejects unknown verdicts", () => {
-  assert.deepEqual(parseAction({ type: "draft.review", kind: "spec", verdict: "changes", note: "  shorter  " }), { type: "draft.review", kind: "spec", verdict: "changes", note: "shorter" });
-  assert.deepEqual(parseAction({ type: "draft.review", kind: "rfc", verdict: "approve", note: "" }), { type: "draft.review", kind: "rfc", verdict: "approve" });
-  assert.throws(() => parseAction({ type: "draft.review", kind: "spec", verdict: "maybe" }), /"verdict" must be one of approve, approveWithRfc, changes/);
+  assert.deepEqual(parseAction({ type: "draft.review", kind: "spec", revision: 1, verdict: "changes", note: "  shorter  " }), { type: "draft.review", kind: "spec", revision: 1, verdict: "changes", note: "shorter" });
+  assert.deepEqual(parseAction({ type: "draft.review", kind: "rfc", revision: 1, verdict: "approve", note: "" }), { type: "draft.review", kind: "rfc", revision: 1, verdict: "approve" });
+  assert.throws(() => parseAction({ type: "draft.review", kind: "spec", revision: 1, verdict: "maybe" }), /"verdict" must be one of approve, approveWithRfc, changes/);
 });
 
 function withFinal(kind: "spec" | "rfc" = "spec") {
@@ -106,19 +106,36 @@ function withFinal(kind: "spec" | "rfc" = "spec") {
   return state;
 }
 
+test("approval refuses a final draft after its decisions change", () => {
+  const state = withFinal();
+  const { ops } = resolveAction(state, { type: "answer", questionId: "D7", optionId: "isolate" }, NOW);
+  applyPatch(state, ops);
+  assert.throws(() => resolveAction(state, { type: "draft.review", kind: "spec", revision: 1, verdict: "approve" }, NOW), /decisions changed/);
+});
+
+test("an older tab cannot approve the replacement draft, even if both were posted at the same time", () => {
+  const state = withFinal();
+  applyPatch(state, postDraft(state, "spec", "# Replacement", NOW, { final: true }));
+  assert.throws(() => resolveAction(state, { type: "draft.review", kind: "spec", revision: 1, verdict: "approve" }, NOW), /draft changed/);
+  assert.equal(Boolean(state.drafts.spec?.review), false);
+  const { ops } = resolveAction(state, { type: "draft.review", kind: "spec", revision: 2, verdict: "approve" }, NOW);
+  applyPatch(state, ops);
+  assert.equal(state.drafts.spec?.review?.verdict, "approved");
+});
+
 test("approving the only final draft ends the session and names its path", () => {
   const state = withFinal();
-  const { ops, message } = resolveAction(state, { type: "draft.review", kind: "spec", verdict: "approve" }, NOW);
+  const { ops, message } = resolveAction(state, { type: "draft.review", kind: "spec", revision: 1, verdict: "approve" }, NOW);
   applyPatch(state, ops);
   assert.deepEqual(state.drafts.spec?.review, { verdict: "approved", at: NOW });
   assert.match(message!.content, /^tech spec approved\. Every draft is approved; the session is done\. Close by stating each draft's path \(tech spec: \.scratch\/specs\/x\.md\)\./);
-  assert.throws(() => resolveAction(state, { type: "draft.review", kind: "spec", verdict: "approve" }, NOW), /already approved/);
+  assert.throws(() => resolveAction(state, { type: "draft.review", kind: "spec", revision: 1, verdict: "approve" }, NOW), /already approved/);
 });
 
 test("requesting changes needs a note, and posting the draft again clears the verdict", () => {
   const state = withFinal();
-  assert.throws(() => resolveAction(state, { type: "draft.review", kind: "spec", verdict: "changes" }, NOW), /say what to change/);
-  const { ops, message } = resolveAction(state, { type: "draft.review", kind: "spec", verdict: "changes", note: "Cut the RGR plan" }, NOW);
+  assert.throws(() => resolveAction(state, { type: "draft.review", kind: "spec", revision: 1, verdict: "changes" }, NOW), /say what to change/);
+  const { ops, message } = resolveAction(state, { type: "draft.review", kind: "spec", revision: 1, verdict: "changes", note: "Cut the RGR plan" }, NOW);
   applyPatch(state, ops);
   assert.equal(state.drafts.spec?.review?.verdict, "changes");
   assert.match(message!.content, /^tech spec changes requested: Cut the RGR plan\n\nRevise the file at \.scratch\/specs\/x\.md, then post it again with surface_forge_draft \(kind "spec", final true\)/);
@@ -129,24 +146,24 @@ test("requesting changes needs a note, and posting the draft again clears the ve
 test("an interim draft cannot be reviewed, and an RFC can be added only while approving the spec", () => {
   const interim = seeded();
   applyPatch(interim, postDraft(interim, "spec", "# Spec\nTBD", NOW));
-  assert.throws(() => resolveAction(interim, { type: "draft.review", kind: "spec", verdict: "approve" }, NOW), /no tech spec is waiting for review/);
+  assert.throws(() => resolveAction(interim, { type: "draft.review", kind: "spec", revision: 1, verdict: "approve" }, NOW), /no tech spec is waiting for review/);
 
   const state = withFinal();
-  const { ops, message } = resolveAction(state, { type: "draft.review", kind: "spec", verdict: "approveWithRfc" }, NOW);
+  const { ops, message } = resolveAction(state, { type: "draft.review", kind: "spec", revision: 1, verdict: "approveWithRfc" }, NOW);
   applyPatch(state, ops);
   assert.equal(state.rfcRequested, true);
   assert.equal(state.drafts.spec?.review?.verdict, "approved");
   assert.match(message!.content, /the user also wants an RFC/);
 
   applyPatch(state, postDraft(state, "rfc", "# RFC", NOW, { final: true }));
-  assert.throws(() => resolveAction(state, { type: "draft.review", kind: "rfc", verdict: "approveWithRfc" }, NOW), /only when approving the tech spec/);
-  const done = resolveAction(state, { type: "draft.review", kind: "rfc", verdict: "approve" }, NOW);
+  assert.throws(() => resolveAction(state, { type: "draft.review", kind: "rfc", revision: 1, verdict: "approveWithRfc" }, NOW), /only when approving the tech spec/);
+  const done = resolveAction(state, { type: "draft.review", kind: "rfc", revision: 1, verdict: "approve" }, NOW);
   assert.match(done.message!.content, /^RFC approved\. Every draft is approved/);
 });
 
 test("approving the spec while an RFC is requested lists what still waits", () => {
   const state = withFinal();
   state.rfcRequested = true;
-  const { message } = resolveAction(state, { type: "draft.review", kind: "spec", verdict: "approve" }, NOW);
+  const { message } = resolveAction(state, { type: "draft.review", kind: "spec", revision: 1, verdict: "approve" }, NOW);
   assert.equal(message!.content, "tech spec approved. Still awaiting approval: RFC.");
 });

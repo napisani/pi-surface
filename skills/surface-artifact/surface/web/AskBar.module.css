@@ -1,0 +1,7 @@
+.dock{position:sticky;bottom:0;z-index:8;padding:14px 0 16px;margin-top:20px;background:linear-gradient(transparent,var(--bg) 30%)}
+.column{max-width:var(--doc-page);margin:0 auto;padding-right:328px}
+.bar{display:flex;gap:8px;align-items:flex-end;background:var(--panel);border:1px solid var(--hover-line);border-radius:12px;padding:8px 8px 8px 14px;box-shadow:0 10px 30px #000b}
+.bar:focus-within{border-color:var(--amber)}
+.bar textarea{margin:0;border:0;background:none;padding:6px 0;font:14px/1.5 var(--sans);resize:none;flex:1}
+.bar textarea:focus{border:0}
+@media (max-width:920px){.column{padding-right:0}}

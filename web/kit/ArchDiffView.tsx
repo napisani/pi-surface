@@ -11,7 +11,7 @@ function toneOf(node: GraphNode, other: ReadonlySet<string>, changed: ReadonlySe
 }
 
 /** Tones each side: only-before reads removed, only-after added, named ids changed. */
-export function archDiffGraphs(before: Graph, after: Graph, changed: readonly string[] = []) {
+function archDiffGraphs(before: Graph, after: Graph, changed: readonly string[] = []) {
   const inBefore = new Set(before.nodes.map((n) => n.id));
   const inAfter = new Set(after.nodes.map((n) => n.id));
   const changedIds = new Set(changed);

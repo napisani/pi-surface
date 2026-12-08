@@ -2,51 +2,29 @@
 // session that writes it, an inbox other sessions drop slice reports into, and
 // markdown regenerated from state on every save.
 import { randomBytes } from "node:crypto";
-import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { mkdir, readdir, readFile, rename, rm } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import { Type } from "typebox";
 import { decode, type Json } from "../../../src/host/decode.ts";
+import { expandRoot, writeAtomic } from "../../../src/kit/dirs.ts";
 import { git } from "../../../src/kit/git.ts";
 import type { Runner } from "../../../src/host/runner.ts";
-import { SurfaceError } from "../../../src/host/workflow.ts";
 import { renderPlanFiles } from "./markdown.ts";
 import type { Plan, ReportInput } from "./state.ts";
 
 export const DEFAULT_ROOT = "~/Work";
-const SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/;
 
 const Settings = Type.Object({ surface: Type.Optional(Type.Object({ plans: Type.Optional(Type.Object({ root: Type.Optional(Type.String({ minLength: 1 })) })) })) });
 
 /** The plans root from surface.plans.root, with ~ expanded. */
 export function plansRoot(settings: Json): string {
-  const root = decode(Settings, settings, "settings").surface?.plans?.root ?? DEFAULT_ROOT;
-  const expanded = root === "~" || root.startsWith("~/") ? join(homedir(), root.slice(1)) : root;
-  if (!isAbsolute(expanded)) {
-    throw new SurfaceError(`surface.plans.root must be absolute or start with ~, got "${root}"`);
-  }
-  return resolve(expanded);
+  return expandRoot(decode(Settings, settings, "settings").surface?.plans?.root ?? DEFAULT_ROOT, "surface.plans.root");
 }
 
 /** The repository's name: its main worktree's directory, so every worktree of a repo shares plans. */
 export async function repoName(runner: Runner, worktree: string): Promise<string> {
   const common = (await git(runner, worktree, "rev-parse", "--path-format=absolute", "--git-common-dir")).trim();
   return basename(dirname(common));
-}
-
-export function slugify(title: string): string {
-  return title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 60)
-    .replace(/-+$/, "");
-}
-
-export function checkSlug(slug: string): void {
-  if (!SLUG.test(slug)) {
-    throw new SurfaceError(`"${slug}" is not a plan slug; use lowercase letters, digits and dashes`);
-  }
 }
 
 export const planDir = (root: string, repo: string, slug: string) => join(root, repo, slug);
@@ -72,14 +50,6 @@ export async function loadPlan(dir: string): Promise<Plan | undefined> {
   }
   // SAFETY: only savePlan writes state.json, and it writes a Plan.
   return JSON.parse(text) as Plan;
-}
-
-/** Writes through a temporary file and a rename, so a crash never leaves half a file. */
-async function writeAtomic(path: string, text: string): Promise<void> {
-  await mkdir(dirname(path), { recursive: true });
-  const tmp = `${path}.${randomBytes(4).toString("hex")}.tmp`;
-  await writeFile(tmp, text);
-  await rename(tmp, path);
 }
 
 /** Saves state.json, then regenerates the markdown views and drops ones for nodes and slices that are gone. */

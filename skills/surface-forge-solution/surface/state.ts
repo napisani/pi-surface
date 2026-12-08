@@ -53,6 +53,9 @@ export interface Draft {
   writing: boolean;
   /** Empty until the agent first posts one. */
   markdown: string;
+  /** Missing in sessions written before draft revisions were tracked. */
+  revision?: number;
+  previousMarkdown?: string;
   /** The settled decisions the markdown was written from: id to option id, or null when deferred. */
   basis: Record<string, string | null>;
   at: string;
@@ -68,6 +71,7 @@ export interface Draft {
 
 export interface ForgeState {
   version: 1;
+  existingSource?: string;
   title: string;
   round: number;
   /** Whether the user wants an RFC written alongside the tech spec. */
@@ -295,6 +299,11 @@ export function decisionBasis(state: ForgeState): Record<string, string | null> 
   return Object.fromEntries(state.decisions.filter((d) => d.status !== "reopened").map((d) => [d.id, d.optionId]));
 }
 
+export function changedDraftDecisions(state: ForgeState, draft: Draft): string[] {
+  const basis = decisionBasis(state);
+  return [...new Set([...Object.keys(draft.basis), ...Object.keys(basis)])].filter((id) => draft.basis[id] !== basis[id]);
+}
+
 /** Ops that mark a draft as being written, keeping any previous markdown on show. */
 export function requestDraft(state: ForgeState, kind: DraftKind, now: string): PatchOp[] {
   const previous = state.drafts[kind];
@@ -305,26 +314,54 @@ export function postDraft(state: ForgeState, kind: DraftKind, markdown: string, 
   if (!markdown.trim()) {
     throw new SurfaceError("a draft needs markdown");
   }
-  const draft: Draft = { writing: false, markdown, basis: decisionBasis(state), at: now, final: options.final ?? false, comments: state.drafts[kind]?.comments ?? [] };
+  const previous = state.drafts[kind];
+  const draft: Draft = {
+    writing: false, markdown, basis: decisionBasis(state), at: now, final: options.final ?? false,
+    revision: (previous?.revision ?? 0) + 1, comments: previous?.comments ?? [],
+  };
+  const priorText = previous?.markdown === markdown ? previous.previousMarkdown : previous?.markdown;
+  if (priorText) {
+    draft.previousMarkdown = priorText;
+  }
   if (options.path) {
     draft.path = options.path;
   }
   return [add(s("drafts", kind), draft)];
 }
 
+export function reviewExisting(state: ForgeState, source: string, markdown: string, now: string): PatchOp[] {
+  if (state.questions.length > 0 || (state.drafts.spec && state.existingSource !== source)) {
+    throw new SurfaceError("this Pi session already has a Forge draft or interview; start a new session to review another draft");
+  }
+  if (state.drafts.spec?.markdown === markdown && state.existingSource === source) {
+    return [];
+  }
+  return [
+    add(s("existingSource"), source),
+    replace(s("title"), "Review existing draft"),
+    ...postDraft(state, "spec", markdown, now, { final: true }),
+  ];
+}
+
 /** The final drafts still waiting for the user's approval. */
 export function awaitingApproval(state: ForgeState): DraftKind[] {
   const wanted: DraftKind[] = state.rfcRequested ? ["spec", "rfc"] : ["spec"];
-  return wanted.filter((kind) => state.drafts[kind]?.review?.verdict !== "approved");
+  return wanted.filter((kind) => state.drafts[kind]?.review?.verdict !== "approved" || changedDraftDecisions(state, state.drafts[kind]).length > 0);
 }
 
 export type Verdict = "approve" | "approveWithRfc" | "changes";
 
 /** Ops that record the user's verdict on a final draft. */
-export function reviewDraft(state: ForgeState, kind: DraftKind, verdict: Verdict, note: string | undefined, now: string): PatchOp[] {
+export function reviewDraft(state: ForgeState, kind: DraftKind, revision: number, verdict: Verdict, note: string | undefined, now: string): PatchOp[] {
   const draft = state.drafts[kind];
   if (!draft?.final || draft.writing) {
     throw new SurfaceError(`no ${DRAFT_NAMES[kind]} is waiting for review`);
+  }
+  if ((draft.revision ?? 0) !== revision) {
+    throw new SurfaceError("the draft changed since you opened it; review the new revision");
+  }
+  if (verdict !== "changes" && changedDraftDecisions(state, draft).length) {
+    throw new SurfaceError("decisions changed since this draft was written; rewrite it before approving");
   }
   if (draft.review) {
     throw new SurfaceError(`the ${DRAFT_NAMES[kind]} was already ${draft.review.verdict === "approved" ? "approved" : "sent back"}; wait for the agent to post it again`);
@@ -364,9 +401,15 @@ export function draftDoc(state: ForgeState, kind: string, id: string): DocTarget
     ensure: draft.comments ? [] : [add(s("drafts", id, "comments"), [])],
     brief: {
       content: draft.path ? `the ${DRAFT_NAMES[id]} at ${draft.path}` : `the ${DRAFT_NAMES[id]} on the forge Overview`,
-      revise: `edit it${draft.path ? ` at ${draft.path}` : ""} and republish it with surface_forge_draft kind "${id}".`,
+      revise: state.existingSource
+        ? `read it with surface_forge_read_draft and republish it with surface_forge_draft kind "${id}" final true. Leave the imported file unchanged.`
+        : `edit it${draft.path ? ` at ${draft.path}` : ""} and republish it with surface_forge_draft kind "${id}".`,
     },
-    save: (markdown) => [replace(s("drafts", id, "markdown"), markdown)],
+    save: draft.review?.verdict === "approved" ? undefined : (markdown) => [
+      replace(s("drafts", id, "markdown"), markdown),
+      add(s("drafts", id, "revision"), (draft.revision ?? 0) + 1),
+      add(s("drafts", id, "previousMarkdown"), draft.markdown),
+    ],
   };
 }
 

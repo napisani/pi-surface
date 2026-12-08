@@ -1,0 +1,9 @@
+.rail{display:flex;flex-direction:column;gap:14px;position:sticky;top:calc(var(--head) + 12px);max-height:calc(100vh - var(--head) - 24px);overflow:auto;padding-right:4px}
+.group{display:flex;flex-direction:column;gap:2px}
+.item{display:grid;grid-template-columns:1fr auto;column-gap:8px;text-align:left;background:none;border:1px solid transparent;border-radius:7px;padding:5px 8px;color:var(--ink);font:13px var(--sans);cursor:pointer}
+.item:hover{background:var(--panel)}
+.on{background:var(--panel2);border-color:var(--line)}
+.off{opacity:.45}
+.name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.count{font-family:var(--mono);font-size:11px;color:var(--faint)}
+.trigger{grid-column:1/-1;font-size:11px;color:var(--faint)}

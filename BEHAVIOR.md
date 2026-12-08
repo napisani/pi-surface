@@ -68,14 +68,22 @@ search operations are not assigned unrelated actions.
 | Focused tree | `f` / `F` | Focus / clear file filtering |
 | Findings | `]d` / `[d`, `j` / `k` | Next/previous non-dismissed finding |
 | Findings | `<leader>fq` | Fuzzy finding picker |
-| Walkthrough | `]s` / `[s` | Next/previous step |
-| Walkthrough | `<leader>fs` | Fuzzy step picker |
-| Walkthrough | `gf` | Open the step's code in Files, when in the diff |
+| Walkthrough | `]s` / `[s` | Next/previous step; the overview comes before step 1 |
+| Walkthrough | `<leader>fs` | Fuzzy picker over the overview and steps |
+| Walkthrough | `gf` | Open the step's first range in Files, when in the diff |
 
 Hunk navigation starts at the first changed line, skips context, crosses to the
 next file's first hunk or previous file's last hunk, and stops at the boundary.
 It works with virtualized split and unified diffs, including deleted files.
 Hidden Files tabs stay mounted but have no active keyboard commands.
+
+## PR review inbox
+
+- **Inbox** returns to the queue. **`<leader>fP`** picks a PR from either list,
+  requested reviews or your own, from the queue or a review, without changing the session or a checkout.
+- **`<leader>e`** refreshes the queue when in the inbox and refreshes threads
+  when in a review. A new set of commits opens as a separate snapshot.
+- Review tabs keep the pinned code-review bindings above.
 
 ## PR feedback
 

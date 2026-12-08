@@ -1,6 +1,9 @@
 // The Overview: what the accepted findings add up to, how much behavior they
 // give up, and every finding on one radar and in one table.
 import { useMemo } from "react";
+import { copyText } from "../../../../web/kit/toast.ts";
+import { Button } from "../../../../web/kit/primitives/Button.tsx";
+import { acceptedHandoff } from "../handoff.ts";
 import { Note } from "../../../../web/kit/primitives/Note.tsx";
 import { Panel } from "../../../../web/kit/primitives/Panel.tsx";
 import { Sub } from "../../../../web/kit/primitives/Sub.tsx";
@@ -12,7 +15,7 @@ import { openFinding } from "./nav.ts";
 import css from "./OverviewView.module.css";
 import { SendBanner } from "./SendDecisions.tsx";
 
-const selectFindings = (s: EntropyState) => s.findings;
+const selectState = (s: EntropyState) => s;
 const STATUS_COLOR = { open: "var(--amber)", accepted: "var(--teal)", declined: "var(--faint)" } satisfies Record<Finding["status"], string>;
 const DIM_LABELS = ENTROPY_DIMENSIONS.map((d) => d.label);
 
@@ -26,8 +29,8 @@ function Metric({ value, label }: { value: string | number; label: string }) {
 }
 
 export function OverviewView() {
-  const raw = useEntropy(selectFindings);
-  const findings = useMemo(() => ordered(raw), [raw]);
+  const state = useEntropy(selectState);
+  const findings = useMemo(() => ordered(state.findings), [state.findings]);
   const net = netEffect(findings);
   const open = findings.filter((f) => f.status === "open").length;
   const most = Math.max(1, ...CONCESSIONS.map((c) => findings.filter((f) => f.concession === c).length));
@@ -39,6 +42,7 @@ export function OverviewView() {
     <>
       <SendBanner />
       <h2>Overview</h2>
+      {net.accepted ? <Button size="small" onClick={() => void copyText(acceptedHandoff(state), "Copied accepted handoff.")}>Copy accepted handoff</Button> : null}
       <Sub>What accepting adds up to: code and concepts removed, and the behavior given up for them.</Sub>
       <div className={css.metrics}>
         <Metric value={`${net.accepted} / ${findings.length}`} label="accepted" />

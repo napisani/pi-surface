@@ -1,19 +1,20 @@
 // The plan page: the map of questions, one decision at a time, the
 // architecture they lead to, the slices that build it, and the documents for buy-in.
-import { Activity } from "react";
-import { ErrorBoundary } from "../../../../web/kit/ErrorBoundary.tsx";
-import { useHashChoice } from "../../../../web/kit/hooks/useHashState.ts";
-import { KeyboardScope } from "../../../../web/kit/KeyboardScope.tsx";
-import { PageHeader, tabCount, type HeaderTab } from "../../../../web/kit/PageHeader.tsx";
+import { useEffect } from "react";
+import { setHashValues, useHashChoice, useHashState } from "../../../../web/kit/hooks/useHashState.ts";
+import { PageHeader, type HeaderTab } from "../../../../web/kit/PageHeader.tsx";
+import { tabCount } from "../../../../web/kit/tabCount.ts";
 import { Banner } from "../../../../web/kit/primitives/Banner.tsx";
 import { Button } from "../../../../web/kit/primitives/Button.tsx";
 import { PageMain } from "../../../../web/kit/shell.tsx";
+import { TabPanel } from "../../../../web/kit/TabPanel.tsx";
 import { usePending } from "../../../../web/kit/store.ts";
 import { frontier, type PlanState } from "../state.ts";
 import { ArchitectureView } from "./ArchitectureView.tsx";
 import { ArtifactsView } from "./ArtifactsView.tsx";
 import { DecisionView } from "./DecisionView.tsx";
 import { usePlan, usePlanState, usePost } from "./hooks.ts";
+import { PlanAttention } from "./PlanAttention.tsx";
 import { MapView } from "./MapView.tsx";
 import { TABS, type Tab } from "./nav.ts";
 import css from "./PlanPage.module.css";
@@ -32,7 +33,15 @@ export function PlanPage() {
   const holder = usePlanState(selectHolder);
   const dir = usePlanState(selectDir);
   const refreshing = usePending("refresh");
-  const [tab, setTab] = useHashChoice<Tab>("tab", "map", TABS);
+  const [tab] = useHashChoice<Tab>("tab", "map", TABS);
+  const [focus] = useHashState("focus", "");
+  useEffect(() => {
+    if (focus) {
+      const target = document.getElementById(focus);
+      target?.scrollIntoView?.({ block: "start" });
+      target?.focus({ preventScroll: true });
+    }
+  }, [tab, focus]);
   const reports = plan.reports.filter((p) => !p.acknowledged).length;
   const tabs: readonly HeaderTab<Tab>[] = [
     { id: "map", label: "Map", count: tabCount(frontier(plan).length) },
@@ -57,7 +66,7 @@ export function PlanPage() {
         }
         tabs={tabs}
         tab={tab}
-        onTab={setTab}
+        onTab={(id) => setHashValues({ tab: id, focus: undefined })}
       />
       <PageMain>
         {readOnly ? (
@@ -68,16 +77,13 @@ export function PlanPage() {
             </Button>
           </Banner>
         ) : null}
+        <PlanAttention plan={plan} />
         {TABS.map((id) => {
           const View = VIEWS[id];
           return (
-            <Activity key={id} mode={tab === id ? "visible" : "hidden"}>
-              <ErrorBoundary name={id}>
-                <KeyboardScope name={id} active={tab === id}>
-                  <View />
-                </KeyboardScope>
-              </ErrorBoundary>
-            </Activity>
+            <TabPanel key={id} name={id} visible={tab === id}>
+              <View />
+            </TabPanel>
           );
         })}
       </PageMain>

@@ -11,9 +11,12 @@ Workflows today:
 |---|---|---|
 | `surface-forge-solution` | `forge`: design decisions, drafts and their approval | `surface_forge_ask` |
 | `surface-code-review` | `review`: diffs, change requests, findings, walkthrough, GitHub comments | `surface_review_open` |
+| `surface-pr-review-inbox` | `review-inbox`: PRs requesting your review and your own open PRs, as independent pinned reviews | `surface_review_inbox_open` |
 | `surface-pr-feedback` | `feedback`: triage, fix rounds, commits, pushes, replies | `surface_feedback_open` |
-| `surface-plan-large-change` | `plan`: a multi-session plan's map of decisions, architecture, slices, artifacts | `surface_plan_open` |
+| `surface-plan-large-change` | `plan`: a multi-session plan's map of decisions, architecture, slices (exported to beads or Linear), artifacts | `surface_plan_open` |
 | `surface-reduce-entropy` | `entropy`: simplification findings to accept or decline, their trade-offs, net effect | `surface_entropy_findings` |
+| `surface-keybindings` | `keybindings`: a project's keybinding catalog as a keyboard per context, change rounds, upstream proposals | `surface_keybindings_open` |
+| `surface-artifact` | `artifact`: a markdown document with live html/tsx blocks, iterated on through comments, pins, block messages and versions | `surface_artifact_open` |
 
 ## Layout
 
@@ -27,15 +30,26 @@ Workflows today:
   threads, tasks, request rounds and GitHub drafts; code refs, revisions and
   visuals (including the wireframe parser and the sandboxed-view document);
   option validation; second opinions (`opinion.ts` state and agent messages,
-  `opinionActions.ts` page actions, `opinionTools.ts` the agent tools);
-  document comments and edits (`docText.ts` text-quote anchors,
-  `docComments.ts`, `docActions.ts`, `docTools.ts`, `docEdits.ts`); git
-  helpers and the blob route; TypeBox schemas; prop types for the component
-  catalog.
+  `secondOpinions.ts` what a workflow mounts: page actions, agent tools, and
+  the scope and `commitOpinions` it supplies);
+  document comments and edits (`docText.ts` text-quote and block anchors,
+  `docComments.ts`, `docActions.ts`, `docTools.ts`, `docEdits.ts`); live
+  blocks (`liveFences.ts` parsing, `liveActions.ts` saved values and block
+  messages, `liveBlocks.ts` the esbuild TSX bundler); directories under a
+  settings root (`dirs.ts`); git helpers and the blob route; TypeBox schemas;
+  prop types for the component catalog. `src/kit/review/` owns review state,
+  actions, tools, and GitHub comment handling for both review skills.
 - `web/kit/RichDoc.tsx` — the Notion-style document: read and edit modes on
   Milkdown Crepe with markdown as the source of truth, inline comments that go
   to the agent as a batch, and fenced `mermaid`, `wireframe` and JSON visual
   blocks (`graph`, `matrix`, `stateMachine`, `archDiff`, `heatmap`) drawn live.
+  Mermaid diagrams zoom, pan and open full screen in `DiagramViewer`, whose
+  pan/zoom math is the pure `diagramView.ts`.
+  `DocMargin` places each comment card level with its passage
+  (`richdoc/marginLayout.ts`, pure and tested) and draws the connectors. With
+  the `live` prop, `html:<id>` and `tsx:<id>` fences run as `LiveBlock`s in
+  `SandboxedView`; the TSX runtime blocks import as `surface` is
+  `web/kit/sandbox/runtime.tsx`, bundled per block, never into the page.
 - `web/kit/` — the React page kit: `shell.tsx` (`mountWorkflow`: the state
   stream, the store, toasts, the outer error boundary), `store.ts` (the page
   store, `SurfaceProvider`, `createSurfaceHooks<S, A>()`, `usePending`),
@@ -49,7 +63,9 @@ Workflows today:
   (`graphLayout.ts`), matrices, heatmaps, state machines, architecture diffs,
   wireframes and sandboxed agent-built views.
   One exported component per PascalCase `.tsx`, each with its own
-  `.module.css`.
+  `.module.css`. `web/kit/review/` renders the shared review workspace. The
+  standalone review opens a checkout; the inbox owns the queue and snapshot
+  navigation. Both skills link to the review rubrics in `docs/review/`.
 - `skills/<skill>/surface/` — one workflow each: `workflow.ts` (definition
   and tools), `state.ts`, `actions.ts` (TypeBox schemas for page actions and
   what each does), `session.ts`, workflow-only git/gh calls, `web/` (the page:
@@ -89,9 +105,11 @@ kit when it renders a general dev concept.
   `Store`, persisted as one `surface-ops` entry `{ workflow, ops }`, and
   broadcast on that workflow's event stream. Resume replays the active
   branch's entries per workflow, so never mutate state outside `ctx.commit`.
-  A workflow with `persistence: "own"` (the plan) saves its state itself and
-  logs only what it passes to `ctx.remember`; its session's `restore()`
-  reloads the rest after replay.
+  A workflow with `persistence: "own"` (the plan, the artifact) writes its
+  state through `ctx.save` and logs only what it passes to `ctx.remember`; its
+  session's `restore()` reloads the rest after replay. The host runs saves in
+  order and fails the next tool call or page action while the last one failed,
+  so tools never wait for saves themselves.
 - Only a workflow's opening tool, and tools marked `always` (the plan's slice
   report, which other sessions call), are declared until it opens or resume
   finds state for it; tools are never switched off during a session.
@@ -112,15 +130,23 @@ kit when it renders a general dev concept.
   strict-mode SVG is the one string set as `innerHTML`. `RichDoc` previews
   hand the code-block view a placeholder and mount React into it, because
   that view sanitizes and copies preview HTML, which would freeze them.
-  The one place agent-written HTML runs is a `view` visual: `SandboxedView`
-  puts it in an iframe with `sandbox="allow-scripts"` and no same-origin, under
-  a no-network content policy injected ahead of the agent's markup
-  (`src/kit/sandbox.ts`), and talks to it only by `postMessage`. Keep all three.
+  Agent-written HTML and TSX run only in `SandboxedView` (a `view` visual or a
+  live block): an iframe with `sandbox="allow-scripts"` and no same-origin,
+  under a no-network content policy injected ahead of the agent's markup
+  (`src/kit/sandbox.ts`), talking to the page only by `postMessage`, whose
+  messages the page checks against a schema before use. Keep all four. A TSX
+  block's bundle may import only React and the runtime (`liveBlocks.ts` refuses
+  every other import, so a block cannot read files into its bundle).
+- Mermaid in an agent tool call is parsed before the tool runs
+  (`src/kit/mermaid.ts`), so a syntax error returns to the agent instead of
+  reaching the page. Parsing runs in a worker thread: mermaid needs DOMPurify,
+  which Node cannot run, and the stub that replaces it must never load in Pi's
+  own process.
 - Only a user's click writes outside the worktree: posting to GitHub,
   resolving threads, committing and pushing. Agent tools write drafts and
   proposals only.
 - Diffs and file contents are never stored in state; routes read them from
-  the worktree. Diff commands pin `--src-prefix=a/ --dst-prefix=b/`.
+  the worktree or a bare Git cache. Diff commands pin `--src-prefix=a/ --dst-prefix=b/`.
 - Browser code imports only types, or modules without Node imports, from
   `src/` and workflow folders; `npm run build` fails otherwise.
 
@@ -133,8 +159,12 @@ kit when it renders a general dev concept.
 - The store reaches components through a context whose value never changes;
   components subscribe with `useSelect`, whose selector must return a stable
   reference (select a slice, derive filtered arrays with `useMemo`).
-- Kit components never import a workflow's state or action types; they take
-  kit types as props and use only workflow-blind hooks.
+- Kit components never import from a skill's workflow. The review workspace
+  uses the shared review state and actions; other kit components take kit
+  types as props and use only workflow-blind hooks.
+- Only the Files tab's `CodeView` renders the shared patch objects from
+  `usePatches`; any other pierre view renders its own copy (`privateCopy` in
+  `web/kit/focusDiff.ts`), because pierre hydrates the object it renders in place.
 - Every non-primitive prop passed to a pierre component is defined at module
   scope or memoized. Each diff annotation's metadata is a `LineItemRef` naming
   one item by id, and a diff item's `version` changes exactly when its
@@ -164,7 +194,7 @@ kit when it renders a general dev concept.
 npm ci && npm run check             # typecheck + bundle + node --test + test:web
 npm run test:web                    # component tests: tsx loader, happy-dom, Testing Library
 npm run lint                        # oxlint with the shared catalog (pub/lint/rules.yaml)
-node scripts/dev-server.ts          # click through a page without Pi (DEV_WORKFLOW=forge|review|feedback|plan|entropy)
+node scripts/dev-server.ts          # click through a page without Pi (DEV_WORKFLOW=forge|review|review-inbox|feedback|plan|entropy|keybindings|artifact)
 SMOKE_WORKFLOW=review node scripts/smoke-rpc.ts   # live: spends model calls
 pi -e ./extension/index.ts --skill ./skills/surface-code-review
 ```

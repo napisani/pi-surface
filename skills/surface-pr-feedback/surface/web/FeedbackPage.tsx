@@ -1,13 +1,15 @@
 // The PR feedback page: Feedback, Changes, Commits and Replies tabs.
-import { Activity, useMemo, type ReactNode } from "react";
-import { KeyboardScope } from "../../../../web/kit/KeyboardScope.tsx";
+import { useMemo } from "react";
 import { useCommands } from "../../../../web/kit/keyboardContext.ts";
-import { ErrorBoundary } from "../../../../web/kit/ErrorBoundary.tsx";
 import { useHashChoice } from "../../../../web/kit/hooks/useHashState.ts";
-import { Markdown } from "../../../../web/kit/Markdown.tsx";
-import { PageHeader, tabCount, type HeaderTab } from "../../../../web/kit/PageHeader.tsx";
+import { PageHeader, type HeaderTab } from "../../../../web/kit/PageHeader.tsx";
+import { tabCount } from "../../../../web/kit/tabCount.ts";
+import { PageTitle } from "../../../../web/kit/PageTitle.tsx";
+import { PullRequestDescription } from "../../../../web/kit/PullRequestDescription.tsx";
+import { PullRequestTitle } from "../../../../web/kit/PullRequestTitle.tsx";
+import { RefreshButton } from "../../../../web/kit/RefreshButton.tsx";
+import { TabPanel } from "../../../../web/kit/TabPanel.tsx";
 import { Banner } from "../../../../web/kit/primitives/Banner.tsx";
-import { Button } from "../../../../web/kit/primitives/Button.tsx";
 import { Text } from "../../../../web/kit/primitives/Text.tsx";
 import { PageMain } from "../../../../web/kit/shell.tsx";
 import { usePending } from "../../../../web/kit/store.ts";
@@ -15,7 +17,6 @@ import type { FeedbackState } from "../state.ts";
 import { ChangesTab } from "./ChangesTab.tsx";
 import { CommitsTab } from "./CommitsTab.tsx";
 import { FeedbackSendControl } from "./FeedbackSendControl.tsx";
-import css from "./FeedbackPage.module.css";
 import { FeedbackTab } from "./FeedbackTab.tsx";
 import { useFeedback, usePost } from "./hooks.ts";
 import { RepliesTab } from "./RepliesTab.tsx";
@@ -42,35 +43,15 @@ function tabsOf(s: FeedbackState): HeaderTab<Tab>[] {
 function Title({ state }: { state: FeedbackState }) {
   const { target, pr } = state;
   if (pr) {
-    return (
-      <>
-        <a className={css.title} href={pr.url} target="_blank" rel="noreferrer">
-          <Text tone="faint">
-            {pr.owner}/{pr.repo}
-          </Text>{" "}
-          #{pr.number} {pr.title}
-        </a>
-        <Text tone="faint" mono small>
-          {pr.baseRef} ← {pr.headRef} · @{pr.author}
-        </Text>
-      </>
-    );
+    return <PullRequestTitle pr={pr} />;
   }
   return (
     <>
-      <span className={css.title}>{target?.title}</span>
+      <PageTitle>{target?.title}</PageTitle>
       <Text tone="faint" mono small>
         {target?.worktree.split("/").slice(-2).join("/")}
       </Text>
     </>
-  );
-}
-
-function TabPanel({ name, visible, children }: { name: string; visible: boolean; children: ReactNode }) {
-  return (
-    <Activity mode={visible ? "visible" : "hidden"}>
-      <KeyboardScope name={name} active={visible}><ErrorBoundary name={name}>{children}</ErrorBoundary></KeyboardScope>
-    </Activity>
   );
 }
 
@@ -81,7 +62,6 @@ export function FeedbackPage() {
   const tabs = useMemo(() => tabsOf(state), [state]);
   const [tab, setTab] = useHashChoice<Tab>("tab", "feedback", TABS);
   useCommands([
-    { id: "feedback.refresh", label: "Refresh feedback", keys: ["<leader>e"], disabled: refreshing ? "Refreshing" : undefined, run: () => { void post({ type: "refresh" }, "refresh"); } },
     { id: "feedback.changes", label: "Open changes", keys: ["<leader>co"], run: () => setTab("changes") },
   ]);
   const { target, pr } = state;
@@ -92,9 +72,7 @@ export function FeedbackPage() {
         title={<Title state={state} />}
         actions={
           <>
-            <Button size="small" title={`Reload your working tree${pr ? " and GitHub's feedback" : ""}`} disabled={refreshing} onClick={() => void post({ type: "refresh" }, "refresh")}>
-              ↻ Refresh
-            </Button>
+            <RefreshButton commandId="feedback.refresh" label="Refresh feedback" title={`Reload your working tree${pr ? " and GitHub's feedback" : ""}`} pending={refreshing} onRefresh={() => void post({ type: "refresh" }, "refresh")} />
             <FeedbackSendControl />
           </>
         }
@@ -108,21 +86,11 @@ export function FeedbackPage() {
             Your checkout is on {target.branch || "a detached HEAD"}, not the PR branch {pr.headRef}. Commits and pushes from this page go to the checkout's branch.
           </Banner>
         ) : null}
-        {pr?.body.trim() && tab === "feedback" ? (
-          <details className={css.prBody}>
-            <summary>PR description</summary>
-            <Markdown text={pr.body} />
-          </details>
-        ) : null}
+        {tab === "feedback" ? <PullRequestDescription body={pr?.body} label="PR description" /> : null}
         <TabPanel name="feedback" visible={tab === "feedback"}>
           <FeedbackTab />
         </TabPanel>
-        {/* CodeView builds its viewer in a callback ref, so the Changes tab is hidden with CSS rather than an Activity. */}
-        <section hidden={tab !== "changes"}>
-          <ErrorBoundary name="changes">
-            <KeyboardScope name="changes" active={tab === "changes"}><ChangesTab /></KeyboardScope>
-          </ErrorBoundary>
-        </section>
+        <TabPanel name="changes" visible={tab === "changes"} keepDom><ChangesTab /></TabPanel>
         <TabPanel name="commits" visible={tab === "commits"}>
           <CommitsTab />
         </TabPanel>

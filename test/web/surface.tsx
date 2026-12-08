@@ -10,8 +10,8 @@ export interface Posted {
   key?: string;
 }
 
-export function renderSurface<S>(ui: ReactElement, state: S, reply: (action: SurfaceAction) => boolean = () => true) {
-  const store = createStore<S>();
+export function renderSurface<S>(ui: ReactElement, state: S, reply: (action: SurfaceAction) => boolean = () => true, revisionKey?: (state: S) => string) {
+  const store = createStore<S>(revisionKey);
   store.set(state);
   const status = new PageStatus();
   const posts: Posted[] = [];

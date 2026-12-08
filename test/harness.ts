@@ -45,6 +45,8 @@ export function runWorkflow<S, A, Sess extends WorkflowSession<A>>(definition: W
     batches,
     logged,
     opened,
+    /** Waits for the writes a workflow that persists its own state queued; throws while the last one failed. */
+    saved: () => surface.running(definition.id).saved(),
     /** The state the persisted batches alone rebuild. */
     replay: () => batches.reduce((state, ops) => applyPatch(state, ops), definition.emptyState()),
     close: () => surface.close(),
@@ -58,10 +60,13 @@ export interface FakeEntry {
   data: OpsEntry;
 }
 
+type FakeBranchEntry = FakeEntry | { type: "message"; id: string; message: { role: "assistant"; content: { type: "text"; text: string }[] } };
+
 interface FakeContext {
   mode: string;
+  cwd: string;
   ui: { setStatus(key: string, text: string): void; setWidget(key: string, lines: string[] | undefined, options?: { placement?: string }): void; notify(text: string): void };
-  sessionManager: { getBranch(): FakeEntry[] };
+  sessionManager: { getBranch(): FakeBranchEntry[] };
   modelRegistry: { getAvailable(): { provider: string; id: string }[] };
 }
 
@@ -99,7 +104,7 @@ interface FakeTool {
 }
 
 /** Just enough of ExtensionAPI to drive the real extension without a model. */
-export function fakePi(settings: Json = {}) {
+export function fakePi(settings: Json = {}, cwd = process.cwd()) {
   const handlers = new Map<string, Handler[]>();
   const tools = new Map<string, FakeTool>();
   const sent: Sent[] = [];
@@ -134,8 +139,9 @@ export function fakePi(settings: Json = {}) {
       active = [...names];
     },
   };
-  const ctx = (branch: FakeEntry[]): FakeContext => ({
+  const ctx = (branch: FakeBranchEntry[]): FakeContext => ({
     mode: "print",
+    cwd,
     ui: {
       setStatus: (key: string, text: string) => statuses.set(key, text),
       setWidget: (key: string, lines: string[] | undefined, options?: { placement?: string }) => {
@@ -158,6 +164,6 @@ export function fakePi(settings: Json = {}) {
   };
   // SAFETY: the fake implements every ExtensionAPI call the extension makes in these tests.
   const api: ExtensionAPI = pi as never;
-  const command = (name: string, args = "") => commands.get(name)!.handler(args, ctx([]));
+  const command = (name: string, args = "", branch: FakeBranchEntry[] = []) => commands.get(name)!.handler(args, ctx(branch));
   return { pi: api, tools, commands, command, notices, execs, sent, entries, statuses, widgets, emit, active: () => active, setActiveCalls };
 }

@@ -1,11 +1,18 @@
-.layout{display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px;align-items:start;outline:none}
-.steps{list-style:none;margin:0;padding:0 4px 0 0;position:sticky;top:calc(var(--head) + 16px);max-height:calc(100vh - var(--head) - 32px);overflow-y:auto}
-.step{display:flex;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;cursor:pointer;background:var(--panel);font-size:13px;width:100%;text-align:left;color:inherit;font-family:inherit}
-.on{background:var(--panel2);border-color:var(--amber)}
-.n{font-family:var(--mono);color:var(--amber);width:18px;flex:none}
-.label{display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}
-.where{font-family:var(--mono);color:var(--faint);font-size:12px}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
-.title{margin:10px 0 6px}
-.extras{margin:10px 0 14px}
-@media (max-width:1100px){.layout{grid-template-columns:minmax(0,1fr)}.steps{position:static;max-height:none}}
+.tour{display:flex;flex-direction:column;gap:12px;outline:none}
+.rail{position:sticky;top:var(--head);z-index:5;display:flex;gap:12px;align-items:center;padding:8px 0;background:var(--bg);border-bottom:1px solid var(--line)}
+.pills{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px;flex:1;min-width:0}
+.pill{display:flex;gap:6px;align-items:center;max-width:220px;padding:5px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--dim);font:inherit;font-size:12.5px;cursor:pointer}
+.pill:hover{border-color:var(--hover-line);color:var(--ink)}
+.past{color:var(--faint)}
+.on{background:var(--panel2);border-color:var(--amber);color:var(--ink)}
+.n{font-family:var(--mono);color:var(--amber);flex:none}
+.pillTitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav{display:flex;gap:6px;flex:none}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px 22px}
+.eyebrow{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+.title{margin:6px 0 10px;font-size:20px}
+.prose{max-width:80ch;font-size:15px;line-height:1.6}
+.codeHead{display:flex;gap:12px;align-items:center;justify-content:space-between}
+.codeHead h3{margin:22px 0 4px}
+.extras{margin:14px 0 4px}
+.next{display:flex;gap:12px;align-items:center;justify-content:flex-end;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}

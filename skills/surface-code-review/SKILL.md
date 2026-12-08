@@ -6,13 +6,15 @@ disable-model-invocation: true
 
 # Web code review
 
-Write page text with short sentences and concrete words. Name the failing input, code path, and consequence. Cut filler, inflated claims, and commentary that tells the reader what to think.
+Resolve the worktree and comparison below, then call `surface_review_open`. Opening and reviewing are read-only. Edit only for a change request; finish each page request with its publish tool. The user posts to GitHub, comments and PR reviews alike.
+
+Write page text for a newcomer to this code: plain, whole sentences and concrete words, each term defined before it is used. Name the failing input, code path, and consequence. Keep it short where you can, but clear first. Cut filler, inflated claims, and commentary that tells the reader what to think.
 
 You put code on the page with `surface_review_open`, then serve the user's requests from it. The page belongs to the user. They browse diffs, annotate lines, ask questions, and post comments. You do the work behind its buttons.
 
 Two boundaries hold for the whole session:
 
-- **The user posts to GitHub.** Your tools only write comment drafts. A comment reaches GitHub when the user clicks Post, and only then.
+- **The user posts to GitHub.** Your tools only write comment drafts. A comment reaches GitHub when the user clicks Post, and a PR review (approve, request changes or comment) when the user submits it from the page header, and only then.
 - **You edit files only for change requests.** Everything else (reviews, answers, walkthroughs) reads the code and leaves it as it is.
 
 If `surface_review_open` is not available, say the pi-surface extension is not loaded and stop.
@@ -33,7 +35,7 @@ Only for someone else's PR. Review from a dedicated worktree so the user's check
 
 ```sh
 gh pr view <pr> --json number,headRefOid,baseRefName
-git -C <clone> worktree list --porcelain       # reuse one already at headRefOid, e.g. workmux's review/<N>
+git -C <clone> worktree list --porcelain       # reuse one already at headRefOid, e.g. muxsy's review-<N>
 git -C <clone> fetch origin "pull/<N>/head" "<baseRefName>"
 git -C <clone> worktree add --detach "<clone>__worktrees/pr-review-<N>" <headRefOid>
 ```
@@ -51,12 +53,12 @@ Each request arrives as a message starting `Surface · review ·` with the revie
 | Request | What to do | Publish with |
 |---|---|---|
 | change requests, round N | Apply each request in the worktree, per [Change requests](#change-requests). | `surface_review_request_update`, once, covering every request |
-| run the multi-valued review | Review the named diff per [references/findings.md](references/findings.md), including any focus the user gave. Triage and score every finding there too. Report progress with `surface_review_status` when review starts and when verification starts; on failure, report `failed` with the reason. | `surface_review_findings` |
-| draft comments for N findings | One GitHub comment draft per finding, per [Comment drafts](#comment-drafts). | `surface_review_comment_draft` with `findingId` |
+| run the multi-valued review | Review the named diff per [the findings rubric](../../docs/review/findings.md), including any focus the user gave. Triage and score every finding there too. Report progress with `surface_review_status` when review starts and when verification starts; on failure, report `failed` with the reason. | `surface_review_findings` |
+| draft comments for N findings | One GitHub comment draft per finding, per [the comment drafting rubric](../../docs/review/comment-drafts.md). | `surface_review_comment_draft` with `findingId` |
 | comment assist · Cn | Rewrite draft Cn as asked, keeping its anchor unless the request moves it. An empty draft means write it from scratch. | `surface_review_comment_draft` with `commentId` |
 | question about Fn | Answer from the code, not from memory of the review. Add a visual (same vocabulary as findings) when structure explains it better than prose. | `surface_review_finding_reply` |
 | question Qn about some lines, a step, or the change | Read the referenced lines and what they touch, then answer the latest question in two to five sentences. Earlier messages are context. Add a visual when it helps. | `surface_review_question_reply` |
-| generate a walkthrough | Write the tour per [references/walkthrough.md](references/walkthrough.md). | `surface_review_walkthrough` |
+| generate a walkthrough | Write the tour per [the walkthrough rubric](../../docs/review/walkthrough.md). | `surface_review_walkthrough` |
 | second opinion On on the review or walkthrough | Run the review as a read-only subagent on the named model with the given prompt; publish its findings unchanged. Do not act on them; the user triages first. | `surface_review_opinion` |
 | second opinion On · corrections | You are the author: correct the review or walkthrough for each accepted finding and republish it, then report done or declined per finding with the text before and after. | `surface_review_findings` or `surface_review_walkthrough`, then `surface_review_opinion_update` |
 
@@ -73,14 +75,3 @@ Each request in a round has an id, a location, the text of the anchored line whe
   - `declined`, with the reason, when the change would break something or contradicts another request.
   - `needs-input`, with your question, when the request is ambiguous. Ask instead of guessing.
 - Leave commits to the user. Edit files only.
-
-## Comment drafts
-
-GitHub comments exist only on PR reviews. A draft is a note from the user to the PR author, so write it in the user's voice: short, plain, specific to the line.
-
-- One to three sentences: what is wrong, why it matters here, what to do. Name the concrete input or path that breaks.
-- When the fix lives inside the anchored lines, add a `suggestion` block holding the replacement for exactly those lines (from `startLine` to `line`).
-- Ask a question instead of asserting when the finding's confidence is Low.
-- Skip greetings, praise, thanks, and restating the code.
-
-Anchors must sit on a line inside one of the diff's hunks, on the side that line belongs to: RIGHT for added or unchanged lines at the head, LEFT for removed lines. A finding's primary location is the default anchor. When it falls outside the hunks, anchor to the nearest changed line that shows the problem and say so in `note`.

@@ -1,14 +1,13 @@
 // Batched work on the page (change requests, fixes): its thread, editing the
 // pending instruction, and answering the agent's outcome.
 import { useState } from "react";
-import type { RoundStatus, RoundWork } from "../../src/kit/rounds.ts";
+import type { RoundWork } from "../../src/kit/rounds.ts";
 import { MessageRows } from "./MessageRows.tsx";
 import { AskRow } from "./primitives/AskRow.tsx";
 import { Button } from "./primitives/Button.tsx";
 import { Row } from "./primitives/Row.tsx";
 import { Working } from "./primitives/Working.tsx";
 
-export const ROUND_LABEL = { pending: "not sent", sent: "with the agent", done: "done", declined: "declined", "needs-input": "needs your answer" } satisfies Record<RoundStatus, string>;
 
 export interface RoundThreadProps {
   work: RoundWork;

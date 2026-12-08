@@ -3,9 +3,9 @@ import { Type, type Static, type TProperties } from "typebox";
 import { decodeAction, inArea, trimmed, type Json } from "../../../src/host/decode.ts";
 import type { PatchOp } from "../../../src/host/patch.ts";
 import { SurfaceError } from "../../../src/host/workflow.ts";
-import type { OpinionTarget, TargetInfo } from "../../../src/kit/opinion.ts";
+import type { TargetInfo } from "../../../src/kit/opinion.ts";
 import { DOC_ACTIONS, isDocAction, resolveDocAction, type DocScope } from "../../../src/kit/docActions.ts";
-import { isOpinionAction, OPINION_ACTIONS, resolveOpinionAction, type OpinionScope } from "../../../src/kit/opinionActions.ts";
+import { isOpinionAction, OPINION_ACTIONS, resolveOpinionAction, type OpinionScope } from "../../../src/kit/secondOpinions.ts";
 import {
   acknowledgeReport,
   allDocComments,
@@ -28,6 +28,7 @@ import {
   reviewArtifact,
   setReviewer,
   setSliceStatus,
+  TRACKER_NAMES,
   writable,
   type Plan,
   type PlanRef,
@@ -60,6 +61,7 @@ const ACTIONS = {
   "arch.request": action("arch.request", { focus: OptionalText }),
   "slices.request": action("slices.request", { focus: OptionalText }),
   "slices.approve": action("slices.approve", {}),
+  "slices.export": action("slices.export", { tracker: Type.Enum(["beads", "linear"]), focus: OptionalText }),
   "slice.status": action("slice.status", { sliceId: Id, status: Type.Enum(["proposed", "ready", "in-progress", "done", "blocked"]) }),
   "slice.forge": action("slice.forge", { sliceId: Id }),
   "report.ack": action("report.ack", { reportId: Id }),
@@ -147,19 +149,17 @@ function opinionScope(state: PlanState, ref: PlanRef): OpinionScope<PlanState> {
       },
     ],
   ]);
-  const lookup = (kind: string, id: string) => {
-    const make = targets.get(kind);
-    if (!make) {
-      throw new SurfaceError(`a second opinion cannot target "${kind}"`);
-    }
-    return make(id);
-  };
   return {
     list: opinionsPtr,
     opinions: plan.opinions,
-    target: (kind, id): OpinionTarget => ({ kind, id, label: lookup(kind, id).label }),
-    brief: (t) => lookup(t.kind, t.id).brief,
-    tools: { findings: "surface_plan_opinion", update: "surface_plan_opinion_update" },
+    info: (kind, id) => {
+      const make = targets.get(kind);
+      if (!make) {
+        throw new SurfaceError(`a second opinion cannot target "${kind}"`);
+      }
+      return make(id);
+    },
+    tools: "surface_plan",
   };
 }
 
@@ -237,6 +237,23 @@ function resolveSlices(state: PlanState, a: Extract<PlanAction, { type: `slice${
       };
     case "slices.approve":
       return { ops: approveSlices(state, now), message: `${head("slices approved")}\nThe slices are approved and marked ready. Point the user at the briefs in ${join(ref.dir, "slices")}; do not start building.` };
+    case "slices.export": {
+      if (!plan.slicesApprovedAt) {
+        throw new SurfaceError("approve the slices before exporting them");
+      }
+      const name = TRACKER_NAMES[a.tracker];
+      const same = plan.tracker?.kind === a.tracker ? plan.tracker : undefined;
+      return {
+        ops: [],
+        message: [
+          head(`export the slices to ${name}`),
+          ...(a.focus ? [`Focus: ${a.focus}`] : []),
+          same ? `Epic: ${same.epic.id}${same.epic.url ? ` (${same.epic.url})` : ""}.` : `No epic in ${name} yet.`,
+          ...plan.slices.map((s) => `${s.id} ${s.title}: ${s.ticket && same ? s.ticket.id : "no ticket"}. Brief: ${join(ref.dir, "slices", `${s.id}.md`)}.`),
+          `Follow references/export.md for ${name}: create or update the epic and one ticket per slice from its brief, mirror dependsOn as blocking relations, then record the ids with surface_plan_tickets.`,
+        ].join("\n"),
+      };
+    }
     case "slice.status":
       return { ops: setSliceStatus(state, a.sliceId, a.status, now) };
     case "slice.forge": {

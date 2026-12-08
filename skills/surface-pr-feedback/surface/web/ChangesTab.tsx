@@ -9,7 +9,7 @@ import { useKeyboardPane } from "../../../../web/kit/hooks/useKeyboardPane.ts";
 import { useDiffCommands } from "../../../../web/kit/hooks/useDiffCommands.ts";
 import { useJumpTo } from "../../../../web/kit/hooks/useJumpTo.ts";
 import { loadBlob } from "../../../../web/kit/hooks/useBlob.ts";
-import { usePatches } from "../../../../web/kit/hooks/usePatches.ts";
+import { useLoadedPatches } from "../../../../web/kit/hooks/usePatches.ts";
 import { useStoredState } from "../../../../web/kit/hooks/useStoredState.ts";
 import { EmptyState } from "../../../../web/kit/primitives/EmptyState.tsx";
 import { Segmented } from "../../../../web/kit/primitives/Segmented.tsx";
@@ -64,7 +64,10 @@ export function ChangesTab() {
   const collapsed = useValue(collapsedStore);
   const [diffStyle, setDiffStyle] = useStoredState<DiffStyle>("feedback:diffStyle", "split");
   const revision = useRevision();
-  const patches = usePatches(toastError);
+  const loaded = useLoadedPatches(toastError);
+  const patches = loaded?.patches;
+  // Contents come from the revision of the patches on screen, which trails the page's during a refresh.
+  const patchRevision = loaded?.revision ?? revision;
   const shown = useMemo(() => {
     const needle = filter.trim().toLowerCase();
     return files.filter((f) => !needle || f.path.toLowerCase().includes(needle) || Boolean(f.previousPath?.toLowerCase().includes(needle)));
@@ -81,15 +84,15 @@ export function ChangesTab() {
       overflow: "scroll",
       stickyHeaders: true,
       loadDiffFiles: async (fileDiff: FileDiffMetadata) => {
-        const newFile = { name: fileDiff.name, contents: await loadBlob(revision, "work", fileDiff.name) };
+        const newFile = { name: fileDiff.name, contents: await loadBlob(patchRevision, "work", fileDiff.name) };
         if (fileDiff.type === "rename-pure") {
           return { oldFile: null, newFile };
         }
         const oldName = fileDiff.prevName ?? fileDiff.name;
-        return { oldFile: { name: oldName, contents: await loadBlob(revision, "since", oldName) }, newFile };
+        return { oldFile: { name: oldName, contents: await loadBlob(patchRevision, "since", oldName) }, newFile };
       },
     }),
-    [diffStyle, revision],
+    [diffStyle, patchRevision],
   );
   useDiffCommands({ id: "feedback.changes", files: shown, patches, viewer, open: (target) => { collapsedStore.update((current) => new Set([...current].filter((path) => path !== target.path))); jump(target); }, cycleLayout: () => setDiffStyle(diffStyle === "split" ? "unified" : "split"), pickerKey: "<leader>ff" });
   const noText = patches ? shown.filter((f) => !patches.has(f.path)) : [];

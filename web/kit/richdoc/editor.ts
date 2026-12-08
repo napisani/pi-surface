@@ -1,11 +1,11 @@
 // The Milkdown Crepe editor behind RichDoc, kept free of React so the page
 // loads it only when a document is shown. Markdown stays the source of truth.
 import { Crepe } from "@milkdown/crepe";
-import { editorViewCtx } from "@milkdown/kit/core";
+import { editorViewCtx, parserCtx } from "@milkdown/kit/core";
 import type { Node as ProseNode } from "@milkdown/kit/prose/model";
 import { Plugin, PluginKey } from "@milkdown/kit/prose/state";
 import { Decoration, DecorationSet, type EditorView } from "@milkdown/kit/prose/view";
-import { $prose, replaceAll } from "@milkdown/kit/utils";
+import { $prose } from "@milkdown/kit/utils";
 import { anchorAt, findAnchor, type DocAnchor } from "../../../src/kit/docText.ts";
 
 export interface Highlight {
@@ -18,7 +18,8 @@ export interface DocEditorOptions {
   markdown: string;
   readonly: boolean;
   onChange(markdown: string): void;
-  onHighlight(id: string): void;
+  /** The user clicked a highlighted passage; every comment on it, as overlapping comments share one. */
+  onHighlight(ids: string[]): void;
   /** Preview markup for a fenced block's language, or null to show the code. */
   preview(language: string, content: string): string | null;
 }
@@ -31,8 +32,8 @@ export interface DocEditor {
   setHighlights(highlights: readonly Highlight[]): void;
   /** The selected passage as an anchor, or null when nothing in the document is selected. */
   selection(): { anchor: DocAnchor; rect: DOMRect } | null;
-  /** Where a highlight sits, to scroll to it. */
-  highlightRect(id: string): DOMRect | null;
+  /** A highlight's first element, to place its card and scroll to it. */
+  highlightElement(id: string): HTMLElement | null;
   destroy(): Promise<void>;
 }
 
@@ -66,6 +67,14 @@ interface HighlightState {
 }
 
 const highlightKey = new PluginKey<HighlightState>("surface-comments");
+/** Overlapping decorations merge their classes but keep one data-comment, so each comment's id is also a class. */
+const ID_CLASS = "surface-comment-id-";
+
+/** The ids of the comments on a clicked passage, innermost first. */
+function commentIds(target: EventTarget | null): string[] {
+  const el = target instanceof HTMLElement ? target.closest<HTMLElement>("[data-comment]") : null;
+  return el ? [...el.classList].filter((c) => c.startsWith(ID_CLASS)).map((c) => c.slice(ID_CLASS.length)) : [];
+}
 
 function decorate(doc: ProseNode, highlights: readonly Highlight[]): DecorationSet {
   const { text, pos } = textIndex(doc);
@@ -76,12 +85,13 @@ function decorate(doc: ProseNode, highlights: readonly Highlight[]): DecorationS
     }
     const from = pos.slice(found[0], found[1]).find((p) => p >= 0);
     const last = pos.slice(found[0], found[1]).findLast((p) => p >= 0);
-    return from === undefined || last === undefined ? [] : [Decoration.inline(from, last + 1, { class: h.active ? "surface-comment surface-comment-active" : "surface-comment", "data-comment": h.id })];
+    const classes = `surface-comment ${ID_CLASS}${h.id}${h.active ? " surface-comment-active" : ""}`;
+    return from === undefined || last === undefined ? [] : [Decoration.inline(from, last + 1, { class: classes, "data-comment": h.id })];
   });
   return DecorationSet.create(doc, decorations);
 }
 
-const highlights = (onHighlight: (id: string) => void) =>
+const highlights = (onHighlight: (ids: string[]) => void) =>
   $prose(
     () =>
       new Plugin<HighlightState>({
@@ -99,9 +109,9 @@ const highlights = (onHighlight: (id: string) => void) =>
         props: {
           decorations: (state) => highlightKey.getState(state)?.set,
           handleClick(_view, _pos, event) {
-            const id = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>("[data-comment]")?.dataset.comment : undefined;
-            if (id) {
-              onHighlight(id);
+            const ids = commentIds(event.target);
+            if (ids.length) {
+              onHighlight(ids);
             }
             return false;
           },
@@ -122,9 +132,7 @@ export async function createDocEditor(root: HTMLElement, options: DocEditorOptio
     },
   });
   crepe.editor.use(highlights(options.onHighlight));
-  // Programmatic replaceAll fires the same listener; the flag keeps an agent's revision from echoing back as a user edit.
-  let applying = false;
-  crepe.on((listener) => listener.markdownUpdated((_ctx, markdown) => (applying ? undefined : options.onChange(markdown))));
+  crepe.on((listener) => listener.markdownUpdated((_ctx, markdown) => options.onChange(markdown)));
   await crepe.create();
   crepe.setReadonly(options.readonly);
   const view = (): EditorView => crepe.editor.ctx.get(editorViewCtx);
@@ -134,12 +142,13 @@ export async function createDocEditor(root: HTMLElement, options: DocEditorOptio
       if (markdown === crepe.getMarkdown()) {
         return;
       }
-      applying = true;
-      try {
-        crepe.editor.action(replaceAll(markdown, true));
-      } finally {
-        applying = false;
-      }
+      // Not replaceAll's flush: a new state remounts every block and plugin view, and the page blinks.
+      // addToHistory false keeps the revision out of undo and the change listener, so it never echoes back.
+      crepe.editor.action((ctx) => {
+        const doc = ctx.get(parserCtx)(markdown);
+        const v = ctx.get(editorViewCtx);
+        v.dispatch(v.state.tr.replaceWith(0, v.state.doc.content.size, doc.content).setMeta("addToHistory", false));
+      });
     },
     setReadonly: (readonly) => void crepe.setReadonly(readonly),
     setHighlights(list) {
@@ -166,7 +175,7 @@ export async function createDocEditor(root: HTMLElement, options: DocEditorOptio
       }
       return { anchor: anchorAt(text, start, end), rect: range.getBoundingClientRect() };
     },
-    highlightRect: (id) => view().dom.querySelector<HTMLElement>(`[data-comment="${CSS.escape(id)}"]`)?.getBoundingClientRect() ?? null,
+    highlightElement: (id) => view().dom.querySelector<HTMLElement>(`.${CSS.escape(`${ID_CLASS}${id}`)}`),
     destroy: async () => void (await crepe.destroy()),
   };
 }

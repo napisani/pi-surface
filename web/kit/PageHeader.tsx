@@ -6,13 +6,6 @@ import { useCommands, useKeyboard } from "./keyboardContext.ts";
 
 const CONN_LABEL = { live: "● live", down: "reconnecting…", connecting: "connecting…" } satisfies Record<Conn, string>;
 
-/** The count a tab shows: an ellipsis while its work runs, nothing for zero. */
-export function tabCount(n: number, running = false): string {
-  if (running) {
-    return "…";
-  }
-  return n ? String(n) : "";
-}
 
 export interface HeaderTab<T extends string> {
   id: T;

@@ -9,15 +9,27 @@ import { Surface } from "../src/host/surface.ts";
 import { MESSAGE_TYPE, messageOf, OPS_ENTRY, SurfaceError, type AnyWorkflow, type OpsEntry, type SurfaceMessageDetails, type WorkflowId } from "../src/host/workflow.ts";
 import forge from "../skills/surface-forge-solution/surface/workflow.ts";
 import review from "../skills/surface-code-review/surface/workflow.ts";
+import reviewInbox from "../skills/surface-pr-review-inbox/surface/workflow.ts";
 import feedback from "../skills/surface-pr-feedback/surface/workflow.ts";
 import plan from "../skills/surface-plan-large-change/surface/workflow.ts";
 import entropy from "../skills/surface-reduce-entropy/surface/workflow.ts";
+import keybindings from "../skills/surface-keybindings/surface/workflow.ts";
+import artifact from "../skills/surface-artifact/surface/workflow.ts";
+import { git } from "../src/kit/git.ts";
+import { mermaidErrors } from "../src/kit/mermaid.ts";
+import { readMarkdown } from "./readMarkdown.ts";
 import { browserArgv, configuredBrowser, defaultBrowser, type BrowserCommand } from "./browser.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const WEB_ROOT = join(ROOT, "web");
 
-export const WORKFLOWS: AnyWorkflow[] = [forge, review, feedback, plan, entropy];
+export const WORKFLOWS: AnyWorkflow[] = [forge, review, reviewInbox, feedback, plan, entropy, keybindings, artifact];
+const SKILLS = new Map([
+  ["review", "surface-code-review"],
+  ["review-inbox", "surface-pr-review-inbox"],
+  ["forge", "surface-forge-solution"],
+  ["artifact", "surface-artifact"],
+]);
 const URL_WIDGET = "surface:url";
 
 /** Registers pi-surface with the given workflows; tests pass their own. */
@@ -113,11 +125,14 @@ export function registerSurface(pi: ExtensionAPI, workflows: AnyWorkflow[] = WOR
     surface = new Surface(
       {
         persist: (entry) => pi.appendEntry(OPS_ENTRY, entry),
-        notifyAgent: (workflow, content, action) =>
+        notifyAgent: (workflow, content, action) => {
+          const skill = SKILLS.get(workflow);
+          const instructions = skill ? `\nWorkflow instructions: ${join(ROOT, "skills", skill, "SKILL.md")}` : "";
           pi.sendMessage<SurfaceMessageDetails>(
-            { customType: MESSAGE_TYPE, content: `Surface · ${workflow} · ${content}`, display: true, details: { workflow, action } },
+            { customType: MESSAGE_TYPE, content: `Surface · ${workflow} · ${content}${instructions}`, display: true, details: { workflow, action } },
             { triggerTurn: true, deliverAs: "followUp" },
-          ),
+          );
+        },
         inform: (workflow, content, action) =>
           pi.sendMessage<SurfaceMessageDetails>(
             { customType: MESSAGE_TYPE, content: `Surface · ${workflow} · ${content}`, display: true, details: { workflow, action } },
@@ -188,7 +203,14 @@ export function registerSurface(pi: ExtensionAPI, workflows: AnyWorkflow[] = WOR
           }
           try {
             // SAFETY: Pi parses tool-call arguments from JSON and checks them against the tool's schema.
-            const outcome = await tool.run(active().running(workflow.id).session, params as Json);
+            const input = params as Json;
+            const diagrams = await mermaidErrors(input);
+            if (diagrams.length) {
+              throw new SurfaceError(`mermaid cannot parse these diagrams; fix them and call ${tool.name} again. Nothing was published.\n- ${diagrams.join("\n- ")}\nIn sequence diagrams a ";" ends a statement, so write #59; for a semicolon in message text.`);
+            }
+            const running = active().running(workflow.id);
+            const outcome = await tool.run(running.session, input);
+            await running.saved();
             const bundle = join(WEB_ROOT, "dist", `${workflow.id}.js`);
             const unbuilt = tool.opens && !existsSync(bundle) ? `\nWarning: the page bundle is missing; tell the user to run \`npm ci && npm run build\` in ${ROOT}.` : "";
             return {
@@ -208,10 +230,59 @@ export function registerSurface(pi: ExtensionAPI, workflows: AnyWorkflow[] = WOR
     }
   }
 
+  const launchDirect = async (arg: string, ctx: ExtensionContext): Promise<string | undefined> => {
+    const command = arg.split(/\s+/, 1)[0];
+    const args = arg.slice(command.length).trim();
+    const options = { open: false };
+    if (command === "review" && args) {
+      const [mode, base, extra] = args.split(/\s+/);
+      if (extra || (mode === "--uncommitted" ? base !== undefined : mode !== "--branch" || base?.startsWith("-"))) {
+        throw new SurfaceError("use /surface review --uncommitted or /surface review --branch [base]");
+      }
+      const worktree = (await git(spawnRunner, ctx.cwd, "rev-parse", "--show-toplevel")).trim();
+      const url = await active().typed(review).session.open({ worktree, base: mode === "--uncommitted" ? "HEAD" : base }, options);
+      activate(review);
+      return url;
+    }
+    if (command === "annotate") {
+      const session = active().typed(artifact).session;
+      if (args === "--last") {
+        const entry = ctx.sessionManager.getBranch().findLast((item) => item.type === "message" && item.message.role === "assistant" && item.message.content.some((part) => part.type === "text" && part.text.trim()));
+        if (entry?.type !== "message" || entry.message.role !== "assistant") {
+          throw new SurfaceError("there is no assistant reply with text in this Pi session");
+        }
+        const markdown = entry.message.content.flatMap((part) => part.type === "text" ? [part.text] : []).join("\n\n");
+        const url = await session.annotate("Pi reply " + entry.id, markdown, options);
+        activate(artifact);
+        return url;
+      }
+      const { path, markdown } = await readMarkdown(ctx.cwd, args.replace(/^"(.+)"$|^'(.+)'$/, "$1$2"));
+      const url = await session.annotate(path, markdown, options);
+      activate(artifact);
+      return url;
+    }
+    if (command === "forge" && args) {
+      const pathArg = args.match(/^--draft\s+(.+)$/)?.[1]?.replace(/^"(.+)"$|^'(.+)'$/, "$1$2");
+      if (!pathArg) {
+        throw new SurfaceError("use /surface forge --draft <file.md>");
+      }
+      const { path, markdown } = await readMarkdown(ctx.cwd, pathArg);
+      const url = await active().typed(forge).session.openExisting(path, markdown, options);
+      activate(forge);
+      return url;
+    }
+    return undefined;
+  };
+
   const completions = [
     { value: "open", label: "open", description: "Open the current workflow's page in the surface.browser setting's browser" },
     { value: "stop", label: "stop", description: "Stop the page server; state is kept and /surface starts it again" },
     ...workflows.map((w) => ({ value: w.id, label: w.id, description: `Open the ${w.title} page` })),
+    { value: "review --uncommitted", label: "review --uncommitted", description: "Review staged, unstaged, and untracked work against HEAD" },
+    { value: "review --branch", label: "review --branch", description: "Review the working tree against the base branch's merge base" },
+    { value: "forge --draft", label: "forge --draft", description: "Review a Markdown draft without a design interview" },
+    { value: "annotate", label: "annotate", description: "Annotate a Markdown file without editing it" },
+    { value: "annotate --last", label: "annotate --last", description: "Annotate the last Pi reply" },
   ];
 
   pi.registerCommand("surface", {
@@ -237,7 +308,13 @@ export function registerSurface(pi: ExtensionAPI, workflows: AnyWorkflow[] = WOR
       // `open` with no workflow means the current one; the bare command and `/surface <id>` keep their own target.
       const id = verb === "open" ? target || current : arg || undefined;
       stopped = false;
-      const url = await active().url(id);
+      let url: string;
+      try {
+        url = await launchDirect(arg, ctx) ?? await active().url(id);
+      } catch (error) {
+        ctx.ui.notify(`surface: ${messageOf(error)}`, "error");
+        return;
+      }
       ctx.ui.notify(`surface: ${url}`, "info");
       await openBrowser(url);
       for (const workflow of workflows) {

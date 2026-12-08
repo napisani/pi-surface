@@ -27,12 +27,18 @@ export interface SurfaceContext<S> {
   commit(ops: PatchOp[]): void;
   /** Applies, broadcasts and always logs the ops: for a workflow that persists its own state, the few ops resume needs. */
   remember(ops: PatchOp[]): void;
+  /**
+   * Queues a write of state the workflow persists itself, after every write
+   * queued before it. A failure, as "could not save <what>: <reason>", fails the
+   * workflow's next tool call and page action until a later write succeeds.
+   */
+  save(what: string, write: () => Promise<void>): void;
   /** Wakes the agent; the host prefixes the content with "Surface · <id> · ". The action rides along as the message's details. */
   notifyAgent(content: string, action: SurfaceAction): void;
   /** Tells the agent on its next turn without starting one, e.g. that the user edited a document. */
   inform(content: string, action: SurfaceAction): void;
   /** This workflow's page URL. Starts the server, and opens the browser the first time. */
-  url(): Promise<string>;
+  url(options?: { open?: boolean }): Promise<string>;
   now(): string;
   runner: Runner;
   /** Pi's merged settings as plain JSON, read fresh on each call. */
@@ -47,7 +53,7 @@ export interface WorkflowSession<A> {
   routes?: Record<string, (query: URLSearchParams) => Promise<string>>;
   /** The status line text, or undefined to show none. */
   status?(): string | undefined;
-  /** Reloads state the workflow persists itself, after the session log replays. */
+  /** Runs after the session log replays: reloads state the workflow persists itself, or fills fields older logs lack. */
   restore?(): Promise<void>;
   close?(): Promise<void>;
 }
@@ -87,7 +93,7 @@ export interface WorkflowDefinition<S, A, Sess extends WorkflowSession<A>> {
   parseAction(body: Json): A;
   tools: SurfaceTool<Sess>[];
   create(ctx: SurfaceContext<S>): Sess;
-  /** "own": the workflow saves its state itself and logs only what remember() is given. Defaults to "log". */
+  /** "own": the workflow saves its state itself through save() and logs only what remember() is given. Defaults to "log". */
   persistence?: "log" | "own";
 }
 

@@ -3,7 +3,7 @@ import { applyPatch, type PatchOp } from "./patch.ts";
 import type { Runner } from "./runner.ts";
 import { startSurfaceServer, type ServedWorkflow, type SurfaceServer } from "./server.ts";
 import { Store } from "./store.ts";
-import { SurfaceError, type AnyWorkflow, type OpsEntry, type SurfaceAction, type SurfaceContext, type WorkflowDefinition, type WorkflowId, type WorkflowSession } from "./workflow.ts";
+import { messageOf, SurfaceError, type AnyWorkflow, type OpsEntry, type SurfaceAction, type SurfaceContext, type WorkflowDefinition, type WorkflowId, type WorkflowSession } from "./workflow.ts";
 
 /** What the Pi wiring supplies to the host; tests fake it. */
 export interface SurfaceHost {
@@ -32,6 +32,36 @@ export interface TypedRunning<S, Sess> {
 
 export interface Running extends ServedWorkflow {
   session: WorkflowSession<unknown>;
+  saves: SaveQueue;
+}
+
+/** One workflow's writes of the state it persists itself, run in order, and the last one's failure. */
+class SaveQueue {
+  #queue: Promise<void> = Promise.resolve();
+  #error: string | undefined;
+
+  add(what: string, write: () => Promise<void>): void {
+    this.#queue = this.#queue.then(async () => {
+      try {
+        await write();
+        this.#error = undefined;
+      } catch (error) {
+        this.#error = `could not save ${what}: ${messageOf(error)}`;
+      }
+    });
+  }
+
+  /** Resolves once every queued write has finished, failed or not. */
+  drained(): Promise<void> {
+    return this.#queue;
+  }
+
+  async saved(): Promise<void> {
+    await this.#queue;
+    if (this.#error) {
+      throw new SurfaceError(this.#error);
+    }
+  }
 }
 
 /**
@@ -62,8 +92,9 @@ export class Surface {
         this.#touched.add(definition.id);
       }
       const store = new Store<unknown>(state);
-      const session = definition.create(this.#context(definition, store));
-      this.workflows.set(definition.id, { definition, store, session, hasState: () => this.#touched.has(definition.id) });
+      const saves = new SaveQueue();
+      const session = definition.create(this.#context(definition, store, saves));
+      this.workflows.set(definition.id, { definition, store, session, saves, hasState: () => this.#touched.has(definition.id), saved: () => saves.saved() });
     }
   }
 
@@ -71,7 +102,7 @@ export class Surface {
     return this.#host.now?.() ?? new Date().toISOString();
   }
 
-  #context(definition: AnyWorkflow, store: Store<unknown>): SurfaceContext<unknown> {
+  #context(definition: AnyWorkflow, store: Store<unknown>, saves: SaveQueue): SurfaceContext<unknown> {
     const id = definition.id;
     const apply = (ops: PatchOp[], log: boolean) => {
       if (!ops.length) {
@@ -88,11 +119,12 @@ export class Surface {
       store,
       commit: (ops: PatchOp[]) => apply(ops, definition.persistence !== "own"),
       remember: (ops: PatchOp[]) => apply(ops, true),
+      save: (what, write) => saves.add(what, write),
       notifyAgent: (content, action) => this.#host.notifyAgent(id, content, action),
       inform: (content, action) => (this.#host.inform ?? this.#host.notifyAgent)(id, content, action),
-      url: async () => {
+      url: async (options) => {
         const url = await this.url(id);
-        if (!this.#opened.has(id)) {
+        if (options?.open !== false && !this.#opened.has(id)) {
           this.#opened.add(id);
           this.#host.opened?.(url);
         }
@@ -162,7 +194,13 @@ export class Surface {
   async close(): Promise<void> {
     const server = this.#server;
     this.#server = undefined;
-    await Promise.all([...this.workflows.values()].map((running) => running.session.close?.()));
+    await Promise.all([...this.workflows.values()].map(async (running) => {
+      // Earlier writes land before close releases what guards the files, such
+      // as the plan's lock; close itself may queue a last write.
+      await running.saves.drained();
+      await running.session.close?.();
+      await running.saves.drained();
+    }));
     if (server) {
       await (await server).close();
     }

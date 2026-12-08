@@ -16,6 +16,8 @@ export interface ServedWorkflow {
   session: WorkflowSession<unknown>;
   /** True once the workflow has state; the index page lists only these. */
   hasState(): boolean;
+  /** Waits for the workflow's queued saves; throws SurfaceError while the last one failed. */
+  saved(): Promise<void>;
 }
 
 export interface SurfaceServerOptions {
@@ -156,6 +158,7 @@ export async function startSurfaceServer(options: SurfaceServerOptions): Promise
     }
     const action = workflow.definition.parseAction(await readJson(req));
     await workflow.session.handleAction(action);
+    await workflow.saved();
     send(res, 202, { ok: true });
   };
 

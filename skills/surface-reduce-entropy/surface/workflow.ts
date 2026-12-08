@@ -13,6 +13,7 @@ const FindingFields = {
   simplification: Type.String({ maxLength: 280, description: "What the code becomes, in one or two plain sentences." }),
   recommended: Type.Union([Type.Literal("accept"), Type.Literal("decline")], { description: "accept when the payoff clearly earns the concession." }),
   lines: Type.Integer({ minimum: 0, description: "Net lines removed when accepted, counted from the code." }),
+  check: Type.Optional(Type.String({ maxLength: 280, description: "The test or check that proves behavior outside this concession still works." })),
   concepts: Type.Array(Type.String(), { description: "Each type, file, option, layer or dependency that disappears, by name." }),
   pros: Type.Array(Type.String({ maxLength: 100 }), { minItems: 1, description: "What accepting buys, one short phrase each." }),
   cons: Type.Array(Type.String({ maxLength: 100 }), { minItems: 1, description: "What accepting costs or risks, one short phrase each." }),

@@ -98,3 +98,17 @@ test("actions need a same-origin JSON post, go through parseAction, and stream o
     await s.close();
   }
 });
+
+test("a page action answers 400 while the workflow's last save failed, after the action itself applied", async () => {
+  const { s } = serve();
+  try {
+    const page = await s.url("a");
+    const { session } = s.typed(A);
+    session.ctx.save("the counter", () => Promise.reject(new Error("disk full")));
+    const failed = await postAction(page, { type: "bump" });
+    assert.deepEqual([failed.status, await failed.json()], [400, { error: "could not save the counter: disk full" }]);
+    assert.equal(session.ctx.store.state.count, 1);
+  } finally {
+    await s.close();
+  }
+});

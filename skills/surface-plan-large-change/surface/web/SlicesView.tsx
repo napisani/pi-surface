@@ -13,7 +13,7 @@ import { Text } from "../../../../web/kit/primitives/Text.tsx";
 import { RichDoc } from "../../../../web/kit/RichDoc.tsx";
 import { SecondOpinion } from "../../../../web/kit/SecondOpinion.tsx";
 import { usePending } from "../../../../web/kit/store.ts";
-import { SLICE_STATUSES, type Plan, type Slice, type SliceStatus } from "../state.ts";
+import { SLICE_STATUSES, TRACKER_NAMES, TRACKERS, type Plan, type Slice, type SliceStatus, type Ticket } from "../state.ts";
 import { usePlan, usePost } from "./hooks.ts";
 import { openNode } from "./nav.ts";
 import css from "./SlicesView.module.css";
@@ -25,6 +25,20 @@ const sliceGraph = (plan: Plan): Graph => ({
   nodes: plan.slices.map((s) => ({ id: s.id, label: `${s.id} ${s.title}`, tone: STATUS_TONE[s.status], note: `${s.size} · ${s.mode} · ${s.status}` })),
   edges: plan.slices.flatMap((s) => s.dependsOn.map((d) => ({ from: d, to: s.id }))),
 });
+
+function TicketRef({ ticket }: { ticket: Ticket }) {
+  return (
+    <Text tone="faint" small mono>
+      {ticket.url ? (
+        <a href={ticket.url} target="_blank" rel="noreferrer">
+          {ticket.id}
+        </a>
+      ) : (
+        ticket.id
+      )}
+    </Text>
+  );
+}
 
 function SliceCard({ slice: s, plan }: { slice: Slice; plan: Plan }) {
   const post = usePost();
@@ -76,7 +90,8 @@ function SliceCard({ slice: s, plan }: { slice: Slice; plan: Plan }) {
         <RichDoc doc={{ kind: "slice", id: s.id, label: `the brief for ${s.id}` }} markdown={s.brief} comments={s.comments ?? []} editable />
       </details>
       {reports.map((p) => (
-        <Banner key={p.id} tone={p.status === "blocked" || p.deviations.length ? "warn" : "info"}>
+        <div key={p.id} id={`report-${p.id}`} tabIndex={-1}>
+        <Banner tone={p.status === "blocked" || p.deviations.length ? "warn" : "info"}>
           <span>
             <b>
               {p.id} · {p.status}
@@ -95,8 +110,10 @@ function SliceCard({ slice: s, plan }: { slice: Slice; plan: Plan }) {
             </Button>
           )}
         </Banner>
+        </div>
       ))}
       <Row end>
+        {s.ticket ? <TicketRef ticket={s.ticket} /> : null}
         {s.forgeSpec ? (
           <Text tone="faint" small mono>
             spec: {s.forgeSpec}
@@ -125,6 +142,21 @@ function Approval({ plan }: { plan: Plan }) {
   );
 }
 
+function Export({ plan }: { plan: Plan }) {
+  const post = usePost();
+  const exporting = usePending("export");
+  return (
+    <>
+      {TRACKERS.map((t) => (
+        <Button key={t} disabled={exporting} title={`One ${t === "beads" ? "epic" : "project or parent issue"} for the plan, one issue per slice, with the slices' dependencies as blockers`} onClick={() => void post({ type: "slices.export", tracker: t }, "export")}>
+          {plan.tracker?.kind === t ? `Sync to ${TRACKER_NAMES[t]}` : `Export to ${TRACKER_NAMES[t]}`}
+        </Button>
+      ))}
+      {plan.tracker ? <TicketRef ticket={plan.tracker.epic} /> : null}
+    </>
+  );
+}
+
 export function SlicesView() {
   const plan = usePlan();
   const post = usePost();
@@ -137,7 +169,8 @@ export function SlicesView() {
         <Button kind={plan.slices.length ? "plain" : "primary"} disabled={asking} onClick={() => void post({ type: "slices.request" }, "slices")}>
           {plan.slices.length ? "Revise the slices" : "Break it into slices"}
         </Button>
-        {plan.slices.length ? <Approval plan={plan} /> : null}
+        {plan.slices.length ? <div id="approve-slices" tabIndex={-1}><Approval plan={plan} /></div> : null}
+        {plan.slicesApprovedAt ? <Export plan={plan} /> : null}
         {unseen ? <Badge tone="warn">{unseen} new report{unseen > 1 ? "s" : ""}</Badge> : null}
       </Row>
       {plan.slices.length ? (

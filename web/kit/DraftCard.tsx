@@ -1,7 +1,7 @@
 // A GitHub draft (review comment, reply): write it by hand, have the agent
 // draft or revise it, then post it, which only the user's click does.
 import { useState, type ReactNode } from "react";
-import type { DraftStatus, GitHubDraft } from "../../src/kit/github-draft.ts";
+import type { GitHubDraft } from "../../src/kit/github-draft.ts";
 import { AssistBox } from "./AssistBox.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { Button } from "./primitives/Button.tsx";
@@ -12,7 +12,6 @@ import { Spacer } from "./primitives/Spacer.tsx";
 import { Text } from "./primitives/Text.tsx";
 import { Working } from "./primitives/Working.tsx";
 
-export const DRAFT_LABEL = { draft: "draft", posting: "posting…", posted: "posted", failed: "failed" } satisfies Record<DraftStatus, string>;
 
 export interface DraftCardProps {
   /** "draft" for review comments, "reply" for feedback replies. */
@@ -20,14 +19,10 @@ export interface DraftCardProps {
   head: ReactNode;
   draft: GitHubDraft;
   busy: boolean;
-  editing: boolean;
-  assistOpen: boolean;
   asks: readonly string[];
   placeholder?: string;
-  onEdit(open: boolean): void;
   onSave(body: string): Promise<boolean>;
-  onAssistOpen(open: boolean): void;
-  onAssist(instruction: string): void;
+  onAssist(instruction: string): Promise<boolean>;
   onStopAssist(): void;
   onDelete(): void;
   /** Extra lines under the body: what it posts as, the commit it names. */
@@ -40,14 +35,14 @@ export interface DraftCardProps {
   hint?: string;
 }
 
-function EditBody({ body, placeholder, busy, onSave, onEdit }: { body: string; placeholder?: string; busy: boolean; onSave(body: string): Promise<boolean>; onEdit(open: boolean): void }) {
+function EditBody({ body, placeholder, busy, onSave, onClose }: { body: string; placeholder?: string; busy: boolean; onSave(body: string): Promise<boolean>; onClose(): void }) {
   const [value, setValue] = useState(body);
   return (
     <>
       <textarea rows={5} placeholder={placeholder} value={value} onChange={(e) => setValue(e.target.value)} />
       <Row end>
-        <Button onClick={() => onEdit(false)}>Cancel</Button>
-        <Button kind="primary" disabled={busy} onClick={async () => (await onSave(value)) && onEdit(false)}>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button kind="primary" disabled={busy} onClick={async () => (await onSave(value)) && onClose()}>
           Save
         </Button>
       </Row>
@@ -56,7 +51,16 @@ function EditBody({ body, placeholder, busy, onSave, onEdit }: { body: string; p
 }
 
 export function DraftCard(o: DraftCardProps) {
+  const [mode, setMode] = useState<"read" | "edit" | "revise">("read");
   const d = o.draft;
+  const close = () => setMode((current) => current === mode ? "read" : current);
+
+  async function revise(instruction: string) {
+    if (await o.onAssist(instruction)) {
+      close();
+    }
+  }
+
   const posted = d.status === "posted";
   if (d.assisting) {
     return (
@@ -70,11 +74,11 @@ export function DraftCard(o: DraftCardProps) {
       </Card>
     );
   }
-  if (o.editing && !posted) {
+  if (mode === "edit" && !posted) {
     return (
       <Card accent={o.kind}>
         {o.head}
-        <EditBody body={d.body} placeholder={o.placeholder} busy={o.busy} onSave={o.onSave} onEdit={o.onEdit} />
+        <EditBody body={d.body} placeholder={o.placeholder} busy={o.busy} onSave={o.onSave} onClose={close} />
       </Card>
     );
   }
@@ -86,36 +90,31 @@ export function DraftCard(o: DraftCardProps) {
       {o.extra}
       {d.agentNote ? <Note>Agent: {d.agentNote}</Note> : null}
       {d.error ? <Text tone="err">{posted || !o.errorPrefix ? d.error : `${o.errorPrefix}: ${d.error}`}</Text> : null}
-      {posted ? null : <DraftActions {...o} />}
+      {!posted && (mode === "revise"
+        ? <AssistBox asks={o.asks} placeholder="Tell the agent what to change" onSend={(instruction) => void revise(instruction)} onClose={close} />
+        : <DraftActions busy={o.busy} hint={o.hint} actions={o.actions} onDelete={o.onDelete} onEdit={() => setMode("edit")} onRevise={() => setMode("revise")} />)}
     </Card>
   );
 }
 
-/** Under an unposted draft: the revise box while it is open, otherwise the buttons. */
-function DraftActions(o: DraftCardProps) {
-  if (o.assistOpen) {
-    return <AssistBox asks={o.asks} placeholder="Tell the agent what to change" onSend={o.onAssist} onClose={() => o.onAssistOpen(false)} />;
-  }
+function DraftActions({ busy, hint, actions, onDelete, onEdit, onRevise }: Pick<DraftCardProps, "busy" | "hint" | "actions" | "onDelete"> & {
+  onEdit(): void;
+  onRevise(): void;
+}) {
   return (
     <Row end>
-      {o.hint ? (
+      {hint ? (
         <>
           <Text tone="faint" small>
-            {o.hint}
+            {hint}
           </Text>
           <Spacer />
         </>
       ) : null}
-      <Button kind="ghost" disabled={o.busy} onClick={o.onDelete}>
-        Delete
-      </Button>
-      <Button disabled={o.busy} onClick={() => o.onEdit(true)}>
-        Edit
-      </Button>
-      <Button disabled={o.busy} onClick={() => o.onAssistOpen(true)}>
-        ✦ AI revise
-      </Button>
-      {o.actions}
+      <Button kind="ghost" disabled={busy} onClick={onDelete}>Delete</Button>
+      <Button disabled={busy} onClick={onEdit}>Edit</Button>
+      <Button disabled={busy} onClick={onRevise}>✦ AI revise</Button>
+      {actions}
     </Row>
   );
 }

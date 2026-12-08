@@ -105,3 +105,32 @@ test("a failing restore is reported without stopping the others", async () => {
   const s = new Surface({ persist: () => undefined, notifyAgent: () => undefined, runner: spawnRunner }, [broken, A], "/nonexistent", [{ workflow: "broken", ops: [] }]);
   assert.deepEqual(await s.restore(), [{ workflow: "broken", error: "plan directory is gone" }]);
 });
+
+test("a workflow's saves run in order, a failure holds until a later save succeeds, and close waits for them", async () => {
+  const own = { ...counter("own"), persistence: "own" as const };
+  const s = new Surface({ persist: () => undefined, notifyAgent: () => undefined, runner: spawnRunner }, [own], "/nonexistent");
+  const { session } = s.typed(own);
+  const running = s.running("own");
+  const written: string[] = [];
+  const write = (name: string, ms: number) => () =>
+    new Promise<void>((resolve) =>
+      setTimeout(() => {
+        written.push(name);
+        resolve();
+      }, ms),
+    );
+  session.ctx.save("one", write("one", 20));
+  session.ctx.save("two", write("two", 0));
+  await running.saved();
+  assert.deepEqual(written, ["one", "two"]);
+
+  session.ctx.save("the plan", () => Promise.reject(new Error("disk full")));
+  await assert.rejects(running.saved(), (error) => error instanceof SurfaceError && error.message === "could not save the plan: disk full");
+  await assert.rejects(running.saved(), /disk full/, "the failure holds until a later save succeeds");
+  session.ctx.save("the plan", write("three", 0));
+  await running.saved();
+
+  session.ctx.save("last", write("last", 20));
+  await s.close();
+  assert.deepEqual(written, ["one", "two", "three", "last"]);
+});

@@ -2,7 +2,8 @@
 // scored on one radar, drawn over the other findings for comparison.
 import { BUCKET_LABEL, FINDING_DIMENSIONS, type Finding, type Severity } from "../../src/kit/findings.ts";
 import css from "./FindingProfile.module.css";
-import { Badge, BUCKET_TONE } from "./primitives/Badge.tsx";
+import { Badge } from "./primitives/Badge.tsx";
+import { BUCKET_TONE } from "./primitives/badgeTones.ts";
 import { Radar, type RadarSeries } from "./Radar.tsx";
 import { ScoreTable } from "./ScoreTable.tsx";
 

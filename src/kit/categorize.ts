@@ -3,8 +3,9 @@ import type { Category } from "./git.ts";
 const DOC_EXT = /\.(md|mdx|markdown|rst|adoc|txt)$/i;
 const DOC_NAME = /^(readme|changelog|license|contributing|authors|notice|copying)(\.|$)/i;
 const DOC_DIR = /(^|\/)docs?\//i;
-const TEST_DIR = /(^|\/)(tests?|__tests__|__snapshots__|spec|specs|e2e|fixtures?|testdata|test-data|mocks?|__mocks__)\//i;
-const TEST_NAME = /(\.(test|spec|e2e)\.[^/]+$)|(_test\.(go|py|rb|exs?)$)|(^test_[^/]+\.py$)|(_spec\.rb$)|(Tests?\.(java|kt|cs|swift)$)|(\.snap$)/;
+const TEST_DIR = /(^|\/)(tests?|__tests__|__snapshots__|spec|specs|e2e|fixtures?|__fixtures__|testdata|test-data|mocks?|__mocks__)\//i;
+// `.vitest.` and `.eval.ts` are the suite names loancrate's vitest-base uses.
+const TEST_NAME = /(\.(test|spec|e2e|vitest)\.[^/]+$)|(\.eval\.ts$)|(_test\.(go|py|rb|lua|exs?)$)|(^test_[^/]+\.py$)|(_spec\.(rb|lua)$)|(Tests?\.(java|kt|cs|swift)$)|(\.snap$)/;
 const LOCKFILE = /^(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|deno\.lock|cargo\.lock|go\.sum|flake\.lock|poetry\.lock|uv\.lock|gemfile\.lock|composer\.lock|pipfile\.lock)$/i;
 const CONFIG_NAME = /^(package\.json|tsconfig(\.[\w-]+)?\.json|jsconfig\.json|dockerfile|makefile|justfile|\.gitignore|\.gitattributes|\.editorconfig|\.npmrc|\.nvmrc|\.env\.example|codeowners)$/i;
 const CONFIG_EXT = /\.(json|jsonc|ya?ml|toml|ini|cfg|conf|properties|lock)$/i;

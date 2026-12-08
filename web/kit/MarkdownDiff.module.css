@@ -1,0 +1,12 @@
+.diff {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  min-width: 0;
+  overflow: auto;
+}
+
+.diff h4,
+.diff p {
+  margin: 0;
+  padding: 0.65rem 0.85rem;
+}

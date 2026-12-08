@@ -22,16 +22,19 @@ test("the package manifest loads the extension and all bundled skills without ex
   assert.ok(extension);
   assert.ok(extension.tools.has("surface_forge_ask"));
   assert.ok(extension.tools.has("surface_review_open"));
+  assert.ok(extension.tools.has("surface_review_inbox_open"));
   assert.ok(extension.tools.has("surface_feedback_open"));
   assert.ok(extension.tools.has("surface_plan_open"));
   assert.ok(extension.tools.has("surface_entropy_findings"));
+  assert.ok(extension.tools.has("surface_keybindings_open"));
+  assert.ok(extension.tools.has("surface_artifact_open"));
   assert.deepEqual(loader.getSkills().diagnostics, []);
   assert.deepEqual(
     loader.getSkills().skills
       .filter((skill) => skill.filePath.startsWith(join(root, "skills/")))
       .map((skill) => skill.name)
       .sort(),
-    ["surface-code-review", "surface-forge-solution", "surface-plan-large-change", "surface-pr-feedback", "surface-reduce-entropy"],
+    ["surface-artifact", "surface-code-review", "surface-forge-solution", "surface-keybindings", "surface-plan-large-change", "surface-pr-feedback", "surface-pr-review-inbox", "surface-reduce-entropy"],
   );
 });
 
@@ -42,10 +45,13 @@ test("Pi's own loader accepts every skill pi-surface ships, and only the user ca
   assert.deepEqual(
     skills.map((s) => [s.name, s.disableModelInvocation]).sort(),
     [
+      ["surface-artifact", true],
       ["surface-code-review", true],
       ["surface-forge-solution", true],
+      ["surface-keybindings", true],
       ["surface-plan-large-change", true],
       ["surface-pr-feedback", true],
+      ["surface-pr-review-inbox", true],
       ["surface-reduce-entropy", true],
     ],
   );

@@ -4,25 +4,33 @@
 //   node scripts/dev-server.ts                                # review: local changes, no PR
 //   DEV_WORKFLOW=review DEV_MODE=pr node scripts/dev-server.ts      # someone else's PR, pinned
 //   DEV_WORKFLOW=review DEV_MODE=pr-live node scripts/dev-server.ts # your own PR, live working tree
+//   DEV_WORKFLOW=review-inbox node scripts/dev-server.ts      # requested reviews in two repos
 //   DEV_WORKFLOW=feedback node scripts/dev-server.ts          # a PR with review feedback
 //   DEV_WORKFLOW=feedback DEV_MODE=chat node scripts/dev-server.ts  # local work, feedback from chat
 //   DEV_WORKFLOW=forge node scripts/dev-server.ts             # a design session with a draft
 //   DEV_WORKFLOW=entropy node scripts/dev-server.ts           # simplifications to accept or decline
+//   DEV_WORKFLOW=keybindings node scripts/dev-server.ts       # every keybinding; DEV_CATALOG=<file> loads another catalog
+//   DEV_WORKFLOW=artifact node scripts/dev-server.ts          # a document with live blocks, comments and versions
 /* oxlint-disable no-console -- a dev tool whose output is its console log */
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { Json } from "../src/host/decode.ts";
 import { spawnRunner } from "../src/host/runner.ts";
 import { Surface } from "../src/host/surface.ts";
 import type { AnyWorkflow, SurfaceAction } from "../src/host/workflow.ts";
 import type { ForgeAction } from "../skills/surface-forge-solution/surface/actions.ts";
 import { cacheIsolation, SPEC_DIMENSIONS } from "../skills/surface-forge-solution/surface/test/fixtures.ts";
 import forgeWorkflow from "../skills/surface-forge-solution/surface/workflow.ts";
-import type { PageAction as ReviewAction } from "../skills/surface-code-review/surface/actions.ts";
-import * as reviewFixtures from "../skills/surface-code-review/surface/test/fixtures.ts";
+import type { PageAction as ReviewAction } from "../src/kit/review/actions.ts";
+import * as reviewFixtures from "../test/review/fixtures.ts";
 import reviewWorkflow from "../skills/surface-code-review/surface/workflow.ts";
+import type { InboxAction } from "../skills/surface-pr-review-inbox/surface/actions.ts";
+import { InboxSession } from "../skills/surface-pr-review-inbox/surface/session.ts";
+import { inboxFixture } from "../skills/surface-pr-review-inbox/surface/test/fixtures.ts";
+import reviewInboxWorkflow from "../skills/surface-pr-review-inbox/surface/workflow.ts";
 import type { PageAction as FeedbackAction } from "../skills/surface-pr-feedback/surface/actions.ts";
 import type { AnalysisInput } from "../skills/surface-pr-feedback/surface/state.ts";
 import * as feedbackFixtures from "../skills/surface-pr-feedback/surface/test/fixtures.ts";
@@ -33,18 +41,35 @@ import planWorkflow from "../skills/surface-plan-large-change/surface/workflow.t
 import type { EntropyAction } from "../skills/surface-reduce-entropy/surface/actions.ts";
 import { inlineLoader, isoDatesOnly } from "../skills/surface-reduce-entropy/surface/test/fixtures.ts";
 import entropyWorkflow from "../skills/surface-reduce-entropy/surface/workflow.ts";
+import type { KeybindingsAction } from "../skills/surface-keybindings/surface/actions.ts";
+import type { Catalog } from "../skills/surface-keybindings/surface/catalog.ts";
+import { CATALOG_PATH, omarchyProposals } from "../skills/surface-keybindings/surface/test/fixtures.ts";
+import keybindingsWorkflow from "../skills/surface-keybindings/surface/workflow.ts";
+import type { ArtifactAction } from "../skills/surface-artifact/surface/actions.ts";
+import { cacheArtifact } from "../skills/surface-artifact/surface/test/fixtures.ts";
+import artifactWorkflow from "../skills/surface-artifact/surface/workflow.ts";
 
 const workflowId = process.env.DEV_WORKFLOW ?? "review";
 const mode = process.env.DEV_MODE ?? (workflowId === "feedback" ? "pr" : "local");
+const inbox = workflowId === "review-inbox" ? inboxFixture() : undefined;
+if (inbox) {
+  process.once("exit", inbox.cleanup);
+  process.once("SIGINT", () => process.exit(0));
+  process.once("SIGTERM", () => process.exit(0));
+}
 const WORKFLOWS = new Map<string, AnyWorkflow>([
   ["forge", forgeWorkflow],
   ["review", reviewWorkflow],
+  ["review-inbox", { ...reviewInboxWorkflow, create: (ctx) => new InboxSession(ctx, inbox?.cache) }],
   ["feedback", feedbackWorkflow],
   ["plan", planWorkflow],
   ["entropy", entropyWorkflow],
+  ["keybindings", keybindingsWorkflow],
+  ["artifact", artifactWorkflow],
 ]);
-// Plans are written under a throwaway root so the dev server never touches ~/Work.
+// Plans and artifacts are written under throwaway roots so the dev server never touches ~/Work.
 const plansRoot = mkdtempSync(join(tmpdir(), "surface-dev-plans-"));
+const artifactsRoot = mkdtempSync(join(tmpdir(), "surface-dev-artifacts-"));
 const workflow = WORKFLOWS.get(workflowId);
 if (!workflow) {
   throw new Error(`DEV_WORKFLOW must be one of ${[...WORKFLOWS.keys()].join(", ")}`);
@@ -65,8 +90,8 @@ const surface = new Surface(
       console.log(`\n[agent would receive]\nSurface · ${id} · ${content}\n`);
       agent(action);
     },
-    runner: spawnRunner,
-    settings: () => ({ surface: { plans: { root: plansRoot } } }),
+    runner: inbox?.runner ?? spawnRunner,
+    settings: () => ({ surface: { plans: { root: plansRoot }, artifacts: { root: artifactsRoot } } }),
     models: () => ["openai-codex/gpt-6-luna", "openai-codex/gpt-5.5", "claude-bridge/claude-sonnet-5-5"],
   },
   [workflow],
@@ -91,14 +116,32 @@ async function startReview(): Promise<string> {
         later(() => review.setTaskStatus("review", "running", "6 lenses running"), 600);
         later(() => review.postFindings(process.env.DEV_REPO ? { ...findingsInput(), findings: [] } : findingsInput()), 2500);
       } else if (action.type === "walkthrough.run") {
+        const rev = review.state.target?.mode === "live" ? "work" : "head";
         later(() =>
           review.postWalkthrough({
             title: "Loosening the token check",
-            summary: "The PR swaps a strict compare for a loose one and adds logging. Start at the compare, then the test that should catch it.",
+            summary: [
+              "`check` decides whether a caller's token matches the expected one. It used a strict compare, so a token of a different type never matched. This change makes the compare loose and logs every result, which lets more inputs through.",
+              "",
+              "- The compare in `check` switches from `===` to `==` and keeps the result in `ok`.",
+              "- Each call logs its result.",
+              "- A new test file exists, but its test asserts nothing yet.",
+              "",
+              "The tour starts at the compare, then shows what it replaced, then the test that should pin it down. The renamed doc is left out.",
+            ].join("\n"),
+            visual: { kind: "mermaid", label: "Where the check sits", source: "flowchart LR\n  C[caller] -->|token| K[check]\n  K -->|ok| L[log]\n  K -->|ok| C\n  T[auth.test.ts] -.->|should cover| K" },
             steps: [
-              { title: "The compare", body: "`==` replaces `===`; this is the behavior change.", ref: { path: "src/auth.ts", rev: "work", startLine: 3, endLine: 5 }, visual: { kind: "mermaid", label: "Before / after", source: "flowchart LR\n  T[token] -->|before: ===| S[strict]\n  T -->|after: ==| L[coerced]" } },
-              { title: "What it replaced", body: "The old strict compare.", ref: { path: "src/auth.ts", rev: "base", startLine: 3, endLine: 3 } },
-              { title: "The new test", body: "It asserts nothing yet.", ref: { path: "src/auth.test.ts", rev: "work", startLine: 1, endLine: 1 } },
+              {
+                title: "The compare now coerces types",
+                body: "This is the behavior change. `==` converts both sides to a common type before comparing, so a number token can now match a string. Check whether any caller passes a token that is not a string.",
+                refs: [
+                  { path: "src/auth.ts", rev, startLine: 3, endLine: 5 },
+                  { path: "src/auth.test.ts", rev, startLine: 1, endLine: 1, note: "The test that should cover it." },
+                ],
+                visual: { kind: "mermaid", label: "Before / after", source: "flowchart LR\n  T[token] -->|before: ===| S[strict]\n  T -->|after: ==| L[coerced]" },
+              },
+              { title: "What it replaced", body: "The old strict compare returned false whenever the types differed.", refs: [{ path: "src/auth.ts", rev: "base", startLine: 3, endLine: 3 }] },
+              { title: "The new test", body: "It runs, but asserts nothing yet, so it would not catch a loose compare.", refs: [{ path: "src/auth.test.ts", rev, startLine: 1, endLine: 1 }] },
             ],
           }),
         );
@@ -139,7 +182,35 @@ async function startReview(): Promise<string> {
       }
     
   };
-  return review.open(mode === "local" ? { worktree: repo.root } : { worktree: repo.root, pr: "42", live: mode === "pr-live" });
+  const url = await review.open(mode.startsWith("pr") ? { worktree: repo.root, pr: "42", live: mode === "pr-live" } : { worktree: repo.root, base: mode === "uncommitted" ? "HEAD" : undefined });
+  if (mode === "uncommitted") {
+    review.postWalkthrough({
+      title: "Review the token check",
+      summary: "Read the token check and attach a question directly to a line.",
+      steps: [{ title: "The token check", body: "This is where the comparison happens.", refs: [{ path: "src/auth.ts", rev: "work", startLine: 2, endLine: 5 }] }],
+    });
+  }
+  return url;
+}
+
+async function startReviewInbox(): Promise<string> {
+  const { session } = surface.typed(reviewInboxWorkflow);
+  agent = (sent) => {
+    // SAFETY: this server only listens to the inbox workflow's actions.
+    const action = sent as InboxAction;
+    if (action.type !== "scoped") {
+      return;
+    }
+    const review = session.review(action.scope);
+    if (action.action.type === "walkthrough.run") {
+      later(() => review.postWalkthrough({
+        title: `Walkthrough: ${review.state.pr?.title}`,
+        summary: "Start at the implementation, then check its test.",
+        steps: [{ title: "Token check", body: "Start with the first changed file.", refs: [{ path: "src/auth.ts", rev: "head", startLine: 1, endLine: 1 }] }],
+      }));
+    }
+  };
+  return session.open(undefined);
 }
 
 async function startFeedback(): Promise<string> {
@@ -206,7 +277,12 @@ async function startFeedback(): Promise<string> {
     feedback.addChatItemsForTriage([{ body: "Rename ok to matches; ok says nothing.", author: "Sam", ref: { path: "src/auth.ts", rev: "work", startLine: 3, endLine: 3 } }]);
   }
   const ids = feedback.state.items.filter((i) => !i.hidden && !i.analysis).map((i) => i.id);
-  later(() => feedback.postAnalyses(ids.map((id) => analysis(id, TRIAGE.get(id) ?? { meaning: "Sam finds the name ok vague.", recommendation: "fix" })), true), 1500);
+  later(() => {
+    feedback.postAnalyses(ids.map((id) => analysis(id, TRIAGE.get(id) ?? { meaning: "Sam finds the name ok vague.", recommendation: "fix" })), true);
+    if (mode === "demo" && ids[0]) {
+      feedback.draftReply(ids[0], "Thanks. The comparison is intentional; I can add a test to make it clear.");
+    }
+  }, 250);
   return opened.url;
 }
 
@@ -222,6 +298,9 @@ async function startForge(): Promise<string> {
       later(() => forge.postDraft(action.kind, `${forge.state.drafts[action.kind]!.markdown}\n\n## Revision\nAddressed: ${action.note}`, { final: true, path: ".scratch/specs/dev.md" }));
     }
   };
+  if (mode === "existing") {
+    return forge.openExisting("docs/cache-plan.md", "# Cache rollout\n\nStart with one tenant.\n\n## Checks\n\nCompare hit rates before and after rollout.");
+  }
   const designQuestion = cacheIsolation();
   Object.assign(designQuestion, { id: "D3", header: "Design shape", title: "Where should named workflow selections act in the secret-loading flow?", prerequisites: ["D1", "D2"] });
   designQuestion.options[0].label = "Filter merged values";
@@ -255,8 +334,12 @@ async function startForge(): Promise<string> {
   "| Filtering keeps only selected keys | `profile_test.go` |",
   "| Cache isolation | TBD(D7) |",
 ].join("\n"));
-  if (mode === "final") {
-    forge.postDraft("spec", forge.state.drafts.spec!.markdown, { final: true, path: ".scratch/specs/dev.md" });
+  if (mode === "final" || mode === "stale") {
+    forge.postDraft("spec", forge.state.drafts.spec!.markdown.replace("exit code 2", "exit code 3"), { final: true, path: ".scratch/specs/dev.md" });
+    if (mode === "stale") {
+      await forge.handleAction({ type: "answer", questionId: "D7", optionId: "isolate" });
+    }
+    return `${url}#view=o`;
   }
   return url;
 }
@@ -333,23 +416,27 @@ async function startPlan(): Promise<string> {
       "- TBD(N4): how usage is stored for the backfill.",
       "",
     ].join("\n"),
-    false,
+    mode === "demo",
   );
-  await plan.flush();
+  if (mode === "demo") {
+    await plan.report({ worktree, plan: "metering-v2", sliceId: "S1", status: "blocked", note: "Staging logs omit tenant IDs.", deviations: [{ text: "The edge does not know the tenant until auth.", nodes: ["N1"] }] });
+  }
+  await surface.running(planWorkflow.id).saved();
+  const opinionTool = (name: string, params: Json) => void planWorkflow.tools.find((t) => t.name === name)!.run(plan, params);
   agent = (sent) => {
     // SAFETY: the dev server runs one workflow, so every action it hears is that workflow's.
     const action = sent as PlanAction;
     if (action.type === "opinion.request") {
       const id = plan.state.plan!.opinions.at(-1)!.id;
-      later(() => plan.postOpinionFindings(id, { summary: "The edge option is underspecified.", runId: "run-rev-1", findings: [{ severity: "High", claim: "Edge workers cannot see tenant ids, so per-tenant counts need a join later.", suggestion: "Score the edge option's correctness lower." }, { severity: "Low", claim: "The flow lens does not show retries." }] }), 1500);
+      later(() => opinionTool("surface_plan_opinion", { opinionId: id, summary: "The edge option is underspecified.", runId: "run-rev-1", findings: [{ severity: "High", claim: "Edge workers cannot see tenant ids, so per-tenant counts need a join later.", suggestion: "Score the edge option's correctness lower." }, { severity: "Low", claim: "The flow lens does not show retries." }] }), 1500);
     } else if (action.type === "opinion.send") {
       later(() => {
         const o = plan.state.plan!.opinions.find((x) => x.id === action.opinionId)!;
         const sent2 = o.findings.filter((f) => f.verdict === "accept" && (!f.outcome || f.ruling === "reviewer"));
-        plan.updateOpinion(o.id, { updates: sent2.map((f, i) => ({ findingId: f.id, status: i === 0 ? ("done" as const) : ("declined" as const), reply: i === 0 ? "Lowered the edge option's tenant score and said why." : "Retries are out of scope for this node." })), before: "Edge: latency 5, ops 2", after: "Edge: latency 5, ops 2\nEdge: tenants 1 (no tenant ids at the edge)" });
+        opinionTool("surface_plan_opinion_update", { opinionId: o.id, updates: sent2.map((f, i) => ({ findingId: f.id, status: i === 0 ? ("done" as const) : ("declined" as const), reply: i === 0 ? "Lowered the edge option's tenant score and said why." : "Retries are out of scope for this node." })), before: "Edge: latency 5, ops 2", after: "Edge: latency 5, ops 2\nEdge: tenants 1 (no tenant ids at the edge)" });
       }, 1500);
     } else if (action.type === "opinion.ask") {
-      later(() => plan.updateOpinion(action.opinionId, { replies: [{ findingId: action.findingId, text: "Tenant ids arrive only after auth, which runs in the API." }] }));
+      later(() => opinionTool("surface_plan_opinion_update", { opinionId: action.opinionId, replies: [{ findingId: action.findingId, text: "Tenant ids arrive only after auth, which runs in the API." }] }));
     } else if (action.type === "node.work" && (action.kind === "research" || action.kind === "spike")) {
       later(() => plan.node(action.nodeId, { run: { status: "running", note: "research subagent started", runIds: ["run-20"] } }), 400);
       later(() => plan.node(action.nodeId, { run: { status: "done", note: "3 sources" }, result: { markdown: "The provider accepts batches of up to 1,000 events, idempotent by event id [docs](https://example.invalid).", visuals: [{ kind: "matrix", label: "Limits", rows: ["Batch size", "Rate", "Idempotency"], columns: ["Provider", "Need"], cells: [[{ value: "1,000" }, { value: "500", tone: "good" }], [{ value: "100/s" }, { value: "4/s", tone: "good" }], [{ value: "event id" }, { value: "required", tone: "warn" }]] }] } }), 2500);
@@ -378,15 +465,98 @@ async function startEntropy(): Promise<string> {
       later(() => entropy.reply(action.findingId, "Only the 2019 import fixtures use them; nothing in production."));
     }
   };
-  return entropy.post("src/config/ at main", [isoDatesOnly(), inlineLoader()]);
+  const url = await entropy.post("src/config/ at main", [isoDatesOnly(), inlineLoader()]);
+  if (mode === "demo") {
+    await entropy.handleAction({ type: "decide", findingId: "F1", verdict: "accept" });
+    return `${url}#view=o`;
+  }
+  return url;
+}
+
+async function startKeybindings(): Promise<string> {
+  // The scripted agent edits a copy, so a round shows up as changed keys.
+  const file = join(mkdtempSync(join(tmpdir(), "surface-dev-keys-")), "catalog.json");
+  writeFileSync(file, readFileSync(process.env.DEV_CATALOG ?? CATALOG_PATH, "utf8"));
+  const keys = surface.typed(keybindingsWorkflow).session;
+  agent = (sent) => {
+    // SAFETY: the dev server runs one workflow, so every action it hears is that workflow's.
+    const action = sent as KeybindingsAction;
+    if (action.type === "requests.send") {
+      later(() => {
+        const sentNow = keys.state.requests.filter((r) => r.status === "sent");
+        // SAFETY: the copy is the fixture catalog, rewritten only here.
+        const catalog = JSON.parse(readFileSync(file, "utf8")) as Catalog;
+        const updates = sentNow.map((r) => {
+          const text = r.messages.at(-1)!.text;
+          if (/\?$/.test(text)) {
+            return { requestId: r.id, status: "needs-input" as const, reply: "On both platforms, or only this one?" };
+          }
+          const { context, key, mods, platform } = r.anchor;
+          const existing = catalog.bindings.find((b) => b.context === context && b.key === key && b.mods.join("+") === mods.join("+") && b.platforms.includes(platform));
+          if (existing) {
+            existing.action = text;
+            existing.actionId = r.id;
+            existing.origin = { kind: "mine" };
+            delete existing.emits;
+            delete existing.inactive;
+          } else {
+            catalog.bindings.push({ id: `${context}|${platform}|${[...mods, key].join("+")}`, context, key, mods, action: text, platforms: [platform], origin: { kind: "mine" }, source: { path: "dotfiles/keys.kbd", line: 1 } });
+          }
+          return { requestId: r.id, status: "done" as const, reply: `Bound it to: ${text}` };
+        });
+        writeFileSync(file, JSON.stringify(catalog));
+        return keys.updateRound(updates);
+      }, 2000);
+    } else if (action.type === "upstream.compare") {
+      later(() => keys.proposals(action.upstream, omarchyProposals()), 1500);
+    }
+  };
+  const example = fileURLToPath(new URL("../skills/surface-keybindings/references/example", import.meta.url));
+  const { url } = mode === "example" ? await keys.open(example, ["node", "extract.mjs"]) : await keys.open(process.cwd(), ["cat", file]);
+  return url;
+}
+
+async function startArtifact(): Promise<string> {
+  const artifacts = surface.typed(artifactWorkflow).session;
+  agent = (sent) => {
+    // SAFETY: the dev server runs one workflow, so every action it hears is that workflow's.
+    const action = sent as ArtifactAction;
+    const slug = action.type === "ask" || action.type === "version.restore" ? action.slug : action.docId;
+    if (action.type === "doc.comments.send") {
+      later(() => {
+        if (action.docKind === "annotation") {
+          const comments = artifacts.state.annotations?.[slug]?.comments.filter((c) => c.status === "sent") ?? [];
+          artifacts.answerDocComments("annotation", slug, comments.map((c) => ({ commentId: c.id, status: "done", reply: "Pi received the note. The source was not edited." })));
+          return;
+        }
+        const sentNow = artifacts.state.artifacts[slug].comments.filter((c) => c.status === "sent");
+        artifacts.answerDocComments("artifact", slug, sentNow.map((c, i) => (i === 0 && c.anchor.block ? { commentId: c.id, status: "needs-input" as const, reply: "Should the curve use a log scale?" } : { commentId: c.id, status: "done" as const, reply: "Reworded that passage." })));
+      }, 1500);
+    } else if (action.type === "ask" || action.type === "live.event") {
+      later(async () => {
+        const text = action.text;
+        await artifacts.write(slug, { edits: [{ oldText: "## Open questions", newText: `## Notes\n\n- ${text}\n\n## Open questions` }], note: `Noted: ${text.slice(0, 60)}` });
+      }, 1500);
+    }
+  };
+  if (mode === "annotate-file" || mode === "annotate-last") {
+    const source = mode === "annotate-last" ? "Pi reply (fixture)" : "docs/cache-plan.md";
+    return artifacts.annotate(source, "# Cache notes\n\nRun the benchmark separately for cold and warm starts.\n\nRecord median latency and hit rate.");
+  }
+  const { url } = await artifacts.open({ title: "Cache sizing", markdown: cacheArtifact(), note: "First draft" });
+  await artifacts.write("cache-sizing", { edits: [{ oldText: "misses too often under load", newText: "misses about a third of reads under load" }], note: "Quantified the miss rate" });
+  return mode === "demo" ? `${url}&v=1&compare=1` : url;
 }
 
 const START = new Map([
+  ["artifact", startArtifact],
+  ["keybindings", startKeybindings],
   ["plan", startPlan],
   ["entropy", startEntropy],
   ["forge", startForge],
   ["feedback", startFeedback],
   ["review", startReview],
+  ["review-inbox", startReviewInbox],
 ]);
 const url = await START.get(workflowId)!();
 console.log(`surface dev server (${workflowId}, ${mode}): ${url}`);

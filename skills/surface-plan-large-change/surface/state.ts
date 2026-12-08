@@ -103,6 +103,16 @@ export interface SliceReport {
   acknowledged: boolean;
 }
 
+export type Tracker = "beads" | "linear";
+export const TRACKERS: readonly Tracker[] = ["beads", "linear"];
+export const TRACKER_NAMES = { beads: "beads", linear: "Linear" } satisfies Record<Tracker, string>;
+
+/** An issue, epic or project in the tracker the slices were exported to. */
+export interface Ticket {
+  id: string;
+  url?: string;
+}
+
 export interface Slice {
   id: string;
   title: string;
@@ -120,6 +130,8 @@ export interface Slice {
   status: SliceStatus;
   /** The forge spec designed for it, when one was. */
   forgeSpec?: string;
+  /** Its issue in the plan's tracker, once exported. */
+  ticket?: Ticket;
   /** The user's comments on the brief. */
   comments?: DocComment[];
 }
@@ -156,6 +168,8 @@ export interface Plan {
   architecture?: Architecture;
   slices: Slice[];
   slicesApprovedAt?: string;
+  /** Where the slices were exported, and the epic that holds their tickets. */
+  tracker?: { kind: Tracker; epic: Ticket; at: string };
   reports: SliceReport[];
   artifacts: Partial<Record<ArtifactKind, Artifact>>;
   opinions: Opinion[];
@@ -699,6 +713,9 @@ export function setSlices(state: PlanState, inputs: SliceInput[], now: string): 
     if (existing?.forgeSpec && !slice.forgeSpec) {
       slice.forgeSpec = existing.forgeSpec;
     }
+    if (existing?.ticket) {
+      slice.ticket = existing.ticket;
+    }
     if (existing?.comments) {
       slice.comments = existing.comments;
     }
@@ -763,6 +780,41 @@ export function setForgeSpec(state: PlanState, sliceId: string, path: string, no
     throw new SurfaceError(`unknown slice "${sliceId}"`);
   }
   return [add(r("plan", "slices", i, "forgeSpec"), path), touch(now)];
+}
+
+export interface TicketsInput {
+  tracker: Tracker;
+  epic: Ticket;
+  slices: { sliceId: string; id: string; url?: string }[];
+}
+
+/** Ops that record exported tickets; unlike a slice revision, they keep the approval. */
+export function setTickets(state: PlanState, input: TicketsInput, now: string): PatchOp[] {
+  const plan = writable(state);
+  if (!input.epic.id.trim()) {
+    throw new SurfaceError("the epic needs an id");
+  }
+  const ops: PatchOp[] = [add(r("plan", "tracker"), { kind: input.tracker, epic: { ...input.epic }, at: now })];
+  // Tickets from another tracker would point the briefs at issues nobody works anymore.
+  if (plan.tracker && plan.tracker.kind !== input.tracker) {
+    plan.slices.forEach((s, i) => {
+      if (s.ticket) {
+        ops.push(remove(r("plan", "slices", i, "ticket")));
+      }
+    });
+  }
+  for (const t of input.slices) {
+    const i = plan.slices.findIndex((s) => s.id === t.sliceId);
+    if (i < 0) {
+      throw new SurfaceError(`unknown slice "${t.sliceId}"`);
+    }
+    if (!t.id.trim()) {
+      throw new SurfaceError(`${t.sliceId}: the ticket needs an id`);
+    }
+    ops.push(add(r("plan", "slices", i, "ticket"), t.url ? { id: t.id, url: t.url } : { id: t.id }));
+  }
+  ops.push(touch(now));
+  return ops;
 }
 
 export type ReportInput = Omit<SliceReport, "id" | "acknowledged">;

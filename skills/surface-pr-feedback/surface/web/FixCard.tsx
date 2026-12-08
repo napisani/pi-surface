@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Badge, ROUND_TONE } from "../../../../web/kit/primitives/Badge.tsx";
+import { Badge } from "../../../../web/kit/primitives/Badge.tsx";
+import { ROUND_TONE } from "../../../../web/kit/primitives/badgeTones.ts";
 import { Button } from "../../../../web/kit/primitives/Button.tsx";
 import { Card } from "../../../../web/kit/primitives/Card.tsx";
 import { CardHead } from "../../../../web/kit/primitives/CardHead.tsx";
@@ -7,7 +8,8 @@ import { CardId } from "../../../../web/kit/primitives/CardId.tsx";
 import { Row } from "../../../../web/kit/primitives/Row.tsx";
 import { Spacer } from "../../../../web/kit/primitives/Spacer.tsx";
 import { Text } from "../../../../web/kit/primitives/Text.tsx";
-import { ROUND_LABEL, RoundThread } from "../../../../web/kit/RoundThread.tsx";
+import { RoundThread } from "../../../../web/kit/RoundThread.tsx";
+import { ROUND_LABEL } from "../../../../web/kit/roundLabel.ts";
 import type { Fix } from "../state.ts";
 import { usePost } from "./hooks.ts";
 
@@ -46,7 +48,7 @@ export function FixCard({ itemId, fix }: { itemId: string; fix: Fix }) {
       {fix.status === "pending" && !editing ? (
         <Row end>
           <Text tone="faint" small>
-            Waits for Send fixes in the header.
+            Waits until you send the queued fixes to Pi.
           </Text>
           <Spacer />
           <Button size="small" onClick={() => setEditing(true)}>

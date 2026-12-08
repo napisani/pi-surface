@@ -1,4 +1,4 @@
-import { mountWorkflow } from "../../../../web/kit/shell.tsx";
+import { mountWorkflow } from "../../../../web/kit/mountWorkflow.ts";
 import type { PlanState } from "../state.ts";
 import { PlanPage } from "./PlanPage.tsx";
 

@@ -11,12 +11,13 @@ export interface SendControlProps {
   noun: readonly [string, string];
   /** What the agent is doing while a round is out, e.g. "Agent is applying round". */
   working: string;
+  destination?: string;
   onSend(): void;
   onRecall(): void;
 }
 
 /** The header control: send the pending batch, or wait on the one in flight. */
-export function SendControl({ pending, sent, round, noun, working, onSend, onRecall }: SendControlProps) {
+export function SendControl({ pending, sent, round, noun, working, destination, onSend, onRecall }: SendControlProps) {
   const sending = usePending("send");
   if (sent) {
     return (
@@ -33,7 +34,7 @@ export function SendControl({ pending, sent, round, noun, working, onSend, onRec
   }
   return (
     <Button kind="primary" disabled={sending} onClick={onSend}>
-      Send {pending} {noun[pending === 1 ? 0 : 1]}
+      Send {pending} {noun[pending === 1 ? 0 : 1]}{destination ? ` to ${destination}` : ""}
     </Button>
   );
 }

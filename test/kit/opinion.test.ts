@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { applyPatch } from "../../src/host/patch.ts";
 import { at } from "../../src/host/ptr.ts";
 import type { Opinion } from "../../src/kit/opinion.ts";
-import { resolveOpinionAction, type OpinionAction, type OpinionScope } from "../../src/kit/opinionActions.ts";
+import { resolveOpinionAction, type OpinionAction, type OpinionScope } from "../../src/kit/secondOpinions.ts";
 import { applyOpinionUpdate, postFindings } from "../../src/kit/opinion.ts";
 
 interface S {
@@ -17,9 +17,8 @@ function harness() {
   const scope = (): OpinionScope<S> => ({
     list,
     opinions: state.opinions,
-    target: (kind, id) => ({ kind, id, label: `the ${kind} ${id}` }),
-    brief: (t) => ({ content: `${t.label} in plan/${t.id}.md`, revise: "republish it with surface_x_artifact" }),
-    tools: { findings: "surface_x_opinion", update: "surface_x_opinion_update" },
+    info: (kind, id) => ({ label: `the ${kind} ${id}`, brief: { content: `the ${kind} ${id} in plan/${id}.md`, revise: "republish it with surface_x_artifact" } }),
+    tools: "surface_x",
   });
   const act = (action: OpinionAction) => {
     const { ops, message } = resolveOpinionAction(scope(), action, "t");

@@ -31,7 +31,7 @@ test("Approve posts draft.review; the RFC option shows only for a spec with no R
   const { posts } = renderSurface(<ApprovalBar kind="spec" draft={finalDraft} rfcRequested={false} />, state());
   assert.ok(screen.getByRole("button", { name: "Approve and write an RFC" }));
   fireEvent.click(screen.getByRole("button", { name: "Approve" }));
-  assert.deepEqual(posts.at(-1), { action: { type: "draft.review", kind: "spec", verdict: "approve" }, key: "review:spec" });
+  assert.deepEqual(posts.at(-1), { action: { type: "draft.review", kind: "spec", revision: 0, verdict: "approve" }, key: "review:spec" });
   cleanup();
   renderSurface(<ApprovalBar kind="rfc" draft={finalDraft} rfcRequested />, state());
   assert.equal(screen.queryByRole("button", { name: "Approve and write an RFC" }), null);

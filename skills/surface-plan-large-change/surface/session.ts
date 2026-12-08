@@ -4,14 +4,14 @@ import type { PatchOp } from "../../../src/host/patch.ts";
 import { add, at, remove, replace } from "../../../src/host/ptr.ts";
 import { checkWorktree } from "../../../src/kit/git.ts";
 import { SurfaceError, type SurfaceContext, type WorkflowSession } from "../../../src/host/workflow.ts";
-import { applyOpinionUpdate, postFindings, type FindingInput, type OpinionUpdate } from "../../../src/kit/opinion.ts";
-import type { OpinionSession } from "../../../src/kit/opinionTools.ts";
+import type { OpinionChange, OpinionSession } from "../../../src/kit/secondOpinions.ts";
 import { createEditReporter, type EditReporter } from "../../../src/kit/docEdits.ts";
 import { updateDocComments, type CommentUpdate } from "../../../src/kit/docComments.ts";
 import type { DocSession } from "../../../src/kit/docTools.ts";
 import type { OptionSet } from "../../../src/kit/options.ts";
 import { planLine, resolveAction, type Effect, type PlanAction } from "./actions.ts";
-import { checkSlug, listPlans, loadPlan, planDir, plansRoot, readInbox, releaseLock, repoName, savePlan, sendReport, slugify, takeLock, writeArtifact } from "./files.ts";
+import { checkSlug, slugify } from "../../../src/kit/dirs.ts";
+import { listPlans, loadPlan, planDir, plansRoot, readInbox, releaseLock, repoName, savePlan, sendReport, takeLock, writeArtifact } from "./files.ts";
 import {
   askNode,
   frontier,
@@ -22,6 +22,7 @@ import {
   postArtifact,
   setArchitecture,
   setSlices,
+  setTickets,
   updateMap,
   updateNode,
   writable,
@@ -34,6 +35,7 @@ import {
   type PlanState,
   type ReportInput,
   type SliceInput,
+  type TicketsInput,
 } from "./state.ts";
 
 const r = at<PlanState>();
@@ -66,9 +68,7 @@ export class PlanSession implements WorkflowSession<PlanAction>, OpinionSession,
   readonly #ctx: SurfaceContext<PlanState>;
   /** Names this Pi session in the plan's lock. */
   readonly #id = `pi-${process.pid}-${randomBytes(3).toString("hex")}`;
-  #saving: Promise<void> = Promise.resolve();
   readonly #edits: EditReporter<PlanAction>;
-  #saveError: string | undefined;
 
   constructor(ctx: SurfaceContext<PlanState>) {
     this.#ctx = ctx;
@@ -79,7 +79,7 @@ export class PlanSession implements WorkflowSession<PlanAction>, OpinionSession,
     return this.#ctx.store.state;
   }
 
-  /** Commits, then saves the plan to disk in order; a failed save is reported on the next tool call. */
+  /** Commits, then queues a save of the plan to disk. */
   #commit(ops: PatchOp[]): void {
     if (!ops.length) {
       return;
@@ -88,22 +88,7 @@ export class PlanSession implements WorkflowSession<PlanAction>, OpinionSession,
     const { plan, ref, readOnly } = this.state;
     if (plan && ref && !readOnly) {
       const snapshot = structuredClone(plan);
-      this.#saving = this.#saving.then(async () => {
-        try {
-          await savePlan(ref.dir, snapshot);
-          this.#saveError = undefined;
-        } catch (error) {
-          this.#saveError = `could not save ${ref.dir}: ${error instanceof Error ? error.message : String(error)}`;
-        }
-      });
-    }
-  }
-
-  /** Waits for pending saves; tools call it so the agent hears about a failed write. */
-  async flush(): Promise<void> {
-    await this.#saving;
-    if (this.#saveError) {
-      throw new SurfaceError(this.#saveError);
+      this.#ctx.save(ref.dir, () => savePlan(ref.dir, snapshot));
     }
   }
 
@@ -130,7 +115,7 @@ export class PlanSession implements WorkflowSession<PlanAction>, OpinionSession,
       const plans = await listPlans(root, repo);
       throw new SurfaceError(`name a plan: pass slug to open one${plans.length ? ` (${plans.join(", ")})` : ""}, or a title to start a new one under ${join(root, repo)}`);
     }
-    checkSlug(slug);
+    checkSlug(slug, "plan");
     const dir = planDir(root, repo, slug);
     let plan = await loadPlan(dir);
     const created = !plan;
@@ -273,24 +258,24 @@ export class PlanSession implements WorkflowSession<PlanAction>, OpinionSession,
     this.#commit(setSlices(this.state, inputs, this.#ctx.now()));
   }
 
+  tickets(input: TicketsInput): void {
+    this.#commit(setTickets(this.state, input, this.#ctx.now()));
+  }
+
   async artifact(kind: ArtifactKind, markdown: string, final: boolean): Promise<string> {
     const ref = this.state.ref;
     this.#commit(postArtifact(this.state, kind, markdown, final, this.#ctx.now()));
     return writeArtifact(ref!.dir, `${kind}.md`, markdown);
   }
 
-  postOpinionFindings(opinionId: string, input: { findings: FindingInput[]; summary?: string; runId?: string } | { failed: string }): void {
-    this.#commit(postFindings(opinionsPtr, writable(this.state).opinions, opinionId, input, this.#ctx.now()));
-  }
-
-  updateOpinion(opinionId: string, update: OpinionUpdate): void {
-    this.#commit(applyOpinionUpdate(opinionsPtr, writable(this.state).opinions, opinionId, update, this.#ctx.now()));
+  commitOpinions(change: OpinionChange): void {
+    this.#commit(change(opinionsPtr, writable(this.state).opinions, this.#ctx.now()));
   }
 
   /** Leaves a slice report in a plan's inbox; when this session writes that plan, takes it in at once. */
   async report(params: ReportParams): Promise<{ dir: string; ingested: boolean }> {
     const { root, repo } = await this.#where(params.worktree);
-    checkSlug(params.plan);
+    checkSlug(params.plan, "plan");
     const dir = planDir(root, repo, params.plan);
     if (!(await loadPlan(dir))) {
       const plans = await listPlans(root, repo);
@@ -322,7 +307,6 @@ export class PlanSession implements WorkflowSession<PlanAction>, OpinionSession,
 
   async close(): Promise<void> {
     this.#edits.flush();
-    await this.#saving;
     const ref = this.state.ref;
     if (ref) {
       await releaseLock(ref.dir, this.#id);

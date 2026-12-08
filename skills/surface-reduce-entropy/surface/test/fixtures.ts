@@ -11,6 +11,7 @@ export function inlineLoader(): FindingInput {
     recommended: "accept",
     lines: 24,
     concepts: ["ConfigLoader"],
+    check: "Run the config loader tests for missing and malformed config.",
     pros: ["One less type to read past", "Go to definition lands on the code"],
     cons: ["A second loader would bring the interface back"],
     visuals: [
@@ -42,6 +43,7 @@ export function isoDatesOnly(): FindingInput {
     recommended: "accept",
     lines: 140,
     concepts: ["DateFormat", "localeTable"],
+    check: "Test that ISO dates still parse and a US-format date is rejected.",
     pros: ["Removes the locale table", "One date format to document"],
     cons: ["Old configs with 03/04/2025 dates stop loading"],
     visuals: [

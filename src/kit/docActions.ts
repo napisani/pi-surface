@@ -11,7 +11,13 @@ const action = <T extends string, P extends TProperties>(type: T, properties: P)
 
 export const DOC_ACTIONS = {
   "doc.comment": action("doc.comment", {
-    anchor: Type.Object({ quote: Type.String({ minLength: 1, maxLength: 2000 }), prefix: Type.String({ maxLength: 200 }), suffix: Type.String({ maxLength: 200 }) }),
+    anchor: Type.Object({
+      quote: Type.String({ minLength: 1, maxLength: 2000 }),
+      prefix: Type.String({ maxLength: 200 }),
+      suffix: Type.String({ maxLength: 200 }),
+      block: Type.Optional(Type.String({ minLength: 1, maxLength: 80 })),
+      pin: Type.Optional(Type.Object({ x: Type.Number({ minimum: 0, maximum: 1 }), y: Type.Number({ minimum: 0, maximum: 1 }), label: Type.String({ maxLength: 200 }) })),
+    }),
     text: Text,
   }),
   "doc.comment.delete": action("doc.comment.delete", { commentId: Id }),

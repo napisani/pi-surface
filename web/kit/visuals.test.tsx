@@ -9,7 +9,7 @@ import { MatrixView } from "./MatrixView.tsx";
 import { SandboxedView } from "./SandboxedView.tsx";
 import { SecondOpinion } from "./SecondOpinion.tsx";
 import { StateMachineView } from "./StateMachineView.tsx";
-import { fenceVisual } from "./richdoc/preview.tsx";
+import { fenceVisual } from "./richdoc/previews.ts";
 import { WireframeView } from "./WireframeView.tsx";
 
 afterEach(cleanup);

@@ -1,0 +1,10 @@
+.rail{display:flex;align-items:center;gap:14px;min-height:34px;margin-bottom:8px}
+.ticks{display:flex;gap:3px;list-style:none;margin:0;padding:0;overflow-x:auto;max-width:45%;flex:none;scrollbar-width:thin}
+.tick{font:500 11.5px var(--mono);color:var(--faint);background:none;border:1px solid transparent;border-radius:6px;padding:3px 7px;cursor:pointer;position:relative}
+.tick::after{content:"";position:absolute;left:50%;bottom:-1px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--teal)}
+.mine::after{background:var(--amber)}
+.tick:hover{color:var(--ink);border-color:var(--line)}
+.on{color:var(--amber-ink);border-color:color-mix(in srgb,var(--amber) 60%,transparent);background:#2e2818}
+.caption{flex:1;min-width:0;margin:0;font-size:12.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.by{color:var(--faint)}
+.when{color:var(--faint);margin-left:4px}

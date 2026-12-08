@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ForgeState } from "../skills/surface-forge-solution/surface/state.ts";
-import * as review from "../skills/surface-code-review/surface/test/fixtures.ts";
+import * as review from "../test/review/fixtures.ts";
 import type { FeedbackState } from "../skills/surface-pr-feedback/surface/state.ts";
 import * as feedback from "../skills/surface-pr-feedback/surface/test/fixtures.ts";
 import type { Json } from "../src/host/decode.ts";

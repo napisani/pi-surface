@@ -1,11 +1,12 @@
 import { Type } from "typebox";
 import { defineSurfaceTool, defineWorkflow } from "../../../src/host/workflow.ts";
+import { unansweredComments } from "../../../src/kit/docComments.ts";
 import { docTools } from "../../../src/kit/docTools.ts";
-import { opinionTools } from "../../../src/kit/opinionTools.ts";
+import { opinionTools } from "../../../src/kit/secondOpinions.ts";
 import { Dimension, Graph, LabeledVisual, Lens, OptionFields } from "../../../src/kit/schemas.ts";
 import { parseAction, type PlanAction } from "./actions.ts";
 import { PlanSession } from "./session.ts";
-import { ARTIFACT_NAMES, emptyState, frontier, isBlocked, type Plan, type PlanState } from "./state.ts";
+import { ARTIFACT_NAMES, emptyState, frontier, isBlocked, TRACKER_NAMES, type Plan, type PlanState } from "./state.ts";
 
 const NodeType = Type.Union([Type.Literal("discuss"), Type.Literal("research"), Type.Literal("spike"), Type.Literal("task")], {
   description: "discuss: settled by the user choosing between options. research: an AFK subagent finds facts. spike: AFK subagents build each approach in worktrees to compare. task: manual work that unblocks a decision.",
@@ -41,7 +42,6 @@ const open = defineSurfaceTool({
   }),
   async run(session: PlanSession, params) {
     const opened = await session.open(params);
-    await session.flush();
     const lines = [
       `${opened.created ? "Started" : "Opened"} plan ${opened.ref.slug} on the page: ${opened.url}`,
       `Files: ${opened.ref.dir}`,
@@ -82,9 +82,8 @@ const map = defineSurfaceTool({
     ),
     removeNodes: Type.Optional(Type.Array(Type.String())),
   }),
-  async run(session: PlanSession, params) {
+  run(session: PlanSession, params) {
     const created = session.map(params);
-    await session.flush();
     return { text: `Map updated${created.length ? `; created ${created.join(", ")}` : ""}.\n${summary(session.state.plan!)}`, details: { created } };
   },
 });
@@ -101,9 +100,8 @@ const ask = defineSurfaceTool({
     dimensions: Type.Array(Dimension, { description: "What this decision trades between; at most 6." }),
     options: Type.Array(Type.Object({ id: Type.String(), label: Type.String(), recommended: Type.Optional(Type.Boolean()), ...OptionFields })),
   }),
-  async run(session: PlanSession, params) {
+  run(session: PlanSession, params) {
     session.ask(params.nodeId, { lenses: params.lenses, dimensions: params.dimensions, options: params.options });
-    await session.flush();
     return { text: `Posted ${params.options.length} options on ${params.nodeId}. End your turn; the decision arrives as a message.`, details: { nodeId: params.nodeId }, terminate: true };
   },
 });
@@ -126,9 +124,8 @@ const node = defineSurfaceTool({
     ),
     result: Type.Optional(Type.Object({ markdown: Type.String({ description: "The findings, with citations or measurements." }), visuals: Type.Optional(Type.Array(LabeledVisual)) })),
   }),
-  async run(session: PlanSession, params) {
+  run(session: PlanSession, params) {
     session.node(params.nodeId, params);
-    await session.flush();
     return { text: `Updated ${params.nodeId}.`, details: { nodeId: params.nodeId } };
   },
 });
@@ -151,9 +148,8 @@ const architecture = defineSurfaceTool({
       }),
     ),
   }),
-  async run(session: PlanSession, params) {
+  run(session: PlanSession, params) {
     session.architecture({ ...params, changed: params.changed ?? [] });
-    await session.flush();
     return { text: "Published the architecture.", details: {} };
   },
 });
@@ -181,10 +177,26 @@ const slices = defineSurfaceTool({
       }),
     ),
   }),
-  async run(session: PlanSession, params) {
+  run(session: PlanSession, params) {
     session.slices(params.slices);
-    await session.flush();
     return { text: `Proposed ${params.slices.length} slices. End your turn; the user reviews and approves them on the page.`, details: { count: params.slices.length }, terminate: true };
+  },
+});
+
+const tickets = defineSurfaceTool({
+  name: "surface_plan_tickets",
+  label: "Plan tickets",
+  description:
+    "Record where the approved slices were exported: the tracker, the epic that holds them (a beads epic, or a Linear project or parent issue), and each slice's ticket. " +
+    "Keeps the slices' approval. Pass the slices whose ticket is new or changed; ones you omit keep theirs.",
+  parameters: Type.Object({
+    tracker: Type.Union([Type.Literal("beads"), Type.Literal("linear")]),
+    epic: Type.Object({ id: Type.String({ description: "e.g. bd-a3f8, a Linear project slug, or ENG-123." }), url: Type.Optional(Type.String()) }),
+    slices: Type.Array(Type.Object({ sliceId: Type.String({ description: "e.g. S3" }), id: Type.String({ description: "The slice's ticket, e.g. bd-a3f8.2 or ENG-124." }), url: Type.Optional(Type.String()) })),
+  }),
+  run(session: PlanSession, params) {
+    session.tickets(params);
+    return { text: `Recorded ${params.slices.length} ticket${params.slices.length === 1 ? "" : "s"} under ${params.epic.id} in ${TRACKER_NAMES[params.tracker]}.`, details: { tracker: params.tracker, epic: params.epic.id } };
   },
 });
 
@@ -199,9 +211,20 @@ const artifact = defineSurfaceTool({
   }),
   async run(session: PlanSession, params) {
     const path = await session.artifact(params.kind, params.markdown, params.final ?? false);
-    await session.flush();
     const name = ARTIFACT_NAMES[params.kind];
-    return { text: `Saved the ${name} to ${path}${params.final ? "; the user reviews it on the page. End your turn." : "."}`, details: { kind: params.kind, path }, terminate: params.final ?? false };
+    const owed = unansweredComments(session.state.plan?.artifacts[params.kind]?.comments ?? [], "surface_plan_doc_comments", "artifact", params.kind);
+    const final = params.final ?? false;
+    let tail = final ? "; the user reviews it on the page." : ".";
+    if (owed) {
+      tail += ` ${owed}`;
+    } else if (final) {
+      tail += " End your turn.";
+    }
+    return {
+      text: `Saved the ${name} to ${path}${tail}`,
+      details: { kind: params.kind, path },
+      terminate: final && !owed,
+    };
   },
 });
 
@@ -233,6 +256,6 @@ export default defineWorkflow<PlanState, PlanAction, PlanSession>({
   emptyState,
   parseAction,
   persistence: "own",
-  tools: [open, map, ask, node, architecture, slices, artifact, ...opinionTools<PlanSession>("plan"), ...docTools<PlanSession>("plan"), report],
+  tools: [open, map, ask, node, architecture, slices, tickets, artifact, ...opinionTools<PlanSession>("plan"), ...docTools<PlanSession>("plan"), report],
   create: (ctx) => new PlanSession(ctx),
 });

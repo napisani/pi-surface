@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { commentRequest } from "../github.ts";
-import type { DraftComment, ReviewPr } from "../state.ts";
+import { commentRequest } from "../../../../src/kit/review/github.ts";
+import type { DraftComment, ReviewPr } from "../../../../src/kit/review/state.ts";
 
 test("a draft becomes GitHub's create-comment request, ranges and replies included", () => {
   // SAFETY: commentRequest reads only these PR fields and the draft's anchor, body and inReplyTo.
@@ -13,4 +13,7 @@ test("a draft becomes GitHub's create-comment request, ranges and replies includ
     body: { body: "Range", commit_id: pr.headSha, path: "src/a.ts", side: "RIGHT", line: 9, start_line: 7, start_side: "RIGHT" },
   });
   assert.deepEqual(commentRequest(pr, { ...draft, inReplyTo: 5 }), { endpoint: "repos/acme/widgets/pulls/42/comments/5/replies", body: { body: "Range" } });
+  const prLevel = { ...draft };
+  delete prLevel.anchor;
+  assert.deepEqual(commentRequest(pr, prLevel), { endpoint: "repos/acme/widgets/issues/42/comments", body: { body: "Range" } });
 });

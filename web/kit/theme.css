@@ -9,6 +9,8 @@
   --ok-bg:#17241a;--bad-bg:#2a1718;--ad-ink:#b9d99a;--dl-ink:#e6a3a5;--ad-bg:#1c2a1b;--dl-bg:#2c1a1b;
   --mono:"JetBrains Mono","SF Mono",ui-monospace,Menlo,monospace;--sans:"Inter","SF Pro Text",system-ui,sans-serif;
   --head:52px;
+  /* A commentable document and its margin; wide enough for tables, diagrams and live blocks. */
+  --doc-page:1680px;
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}

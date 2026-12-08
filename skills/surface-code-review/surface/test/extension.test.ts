@@ -4,7 +4,7 @@ import { registerSurface } from "../../../../extension/index.ts";
 import { fakePi } from "../../../../test/harness.ts";
 import { openStream, postAction } from "../../../../test/sse.ts";
 import reviewWorkflow from "../workflow.ts";
-import { fakeGh, findingsInput, makeRepo } from "./fixtures.ts";
+import { fakeGh, findingsInput, makeRepo } from "../../../../test/review/fixtures.ts";
 
 process.env.SURFACE_NO_OPEN = "1";
 
@@ -22,6 +22,10 @@ test("page requests reach the agent as turns, tool errors are readable, and stat
   assert.equal(opened.terminate, true);
   assert.match(opened.content[0].text, /pinned review against main[\s\S]*4 files \(1 impl, 1 test, 1 docs, 1 config\)/);
   const url: string = opened.details.url;
+
+  const grep = await fetch(new URL(`r/grep?${new URLSearchParams({ pattern: "." })}`, url));
+  assert.equal(grep.status, 200, "the page reaches the grep route through the server");
+  assert.ok((await grep.text()).trim().split("\n").length > 0);
 
   const stream = await openStream(new URL("events", url).href);
   try {
@@ -41,6 +45,8 @@ test("page requests reach the agent as turns, tool errors are readable, and stat
   assert.equal(drafted.details.commentId, "C1");
   await assert.rejects(host.tools.get("surface_review_comment_draft")!.execute("c4", { anchor: { path: "nope.ts", side: "RIGHT", line: 1 }, body: "x" }), /not in this diff/);
   assert.equal(gh.posts().length, 0, "agent tools never post");
+  const tour = (source: string) => ({ title: "Tour", summary: "s", steps: [{ title: "Compare", body: "b", refs: [{ path: "src/auth.ts", rev: "head", startLine: 3, endLine: 3 }], visual: { kind: "mermaid", label: "Flow", source } }] });
+  await assert.rejects(host.tools.get("surface_review_walkthrough")!.execute("c4b", tour("sequenceDiagram\nA->>B: done; next")), /steps\[0\]\.visual: Parse error on line 2.*#59;/s);
 
   await host.emit("session_shutdown");
   const resumed = fakePi();

@@ -1,0 +1,14 @@
+.detail{display:flex;flex-direction:column;gap:16px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;position:sticky;top:calc(var(--head) + 12px);max-height:calc(100vh - var(--head) - 24px);overflow:auto}
+.title{display:flex;flex-direction:column;gap:2px}
+.chord{font:600 18px var(--mono);color:var(--amber-ink)}
+.binding{display:flex;flex-direction:column;gap:3px;padding:6px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.binding:first-of-type{border-top:none}
+.head{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.dead{color:var(--faint);text-decoration:line-through}
+.emits{margin:4px 0 0 2px;padding-left:10px;border-left:2px solid var(--line);display:flex;flex-direction:column;gap:2px}
+.chips{display:flex;flex-direction:column;gap:4px}
+.chip{text-align:left;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:4px 8px;color:var(--ink);font:12px var(--sans);cursor:pointer}
+.chip:hover{border-color:var(--hover-line)}
+.mono{font-family:var(--mono);color:var(--dim);margin-right:6px}
+.request{font-size:12px;margin-bottom:6px}
+.elsewhere{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;padding:2px 0}

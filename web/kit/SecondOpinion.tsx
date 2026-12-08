@@ -2,7 +2,7 @@
 // it found, send accepted findings back to the author, and see what changed.
 import { useMemo, useState } from "react";
 import { PRESET_PROMPTS, type Opinion, type OpinionFinding, type OpinionStatus, type OpinionTarget, type ReviewerDefaults, type Verdict } from "../../src/kit/opinion.ts";
-import type { OpinionAction } from "../../src/kit/opinionActions.ts";
+import type { OpinionAction } from "../../src/kit/secondOpinions.ts";
 import { ChatThread } from "./ChatThread.tsx";
 import { cx } from "./cx.ts";
 import { useModels } from "./hooks/useModels.ts";

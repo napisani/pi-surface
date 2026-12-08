@@ -1,4 +1,4 @@
-import { deltaColor } from "../../../../web/kit/DeltaBars.tsx";
+import { deltaColor } from "../../../../web/kit/deltaColor.ts";
 import type { SpecDimension } from "../../../../src/kit/options.ts";
 import css from "./DeltaBadge.module.css";
 

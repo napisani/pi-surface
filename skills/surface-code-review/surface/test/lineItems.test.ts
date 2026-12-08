@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Finding } from "../../../../src/kit/findings.ts";
 import type { PrFile } from "../../../../src/kit/git.ts";
-import { emptyState, type ChangeRequest, type DraftComment, type RemoteComment, type ReviewState } from "../state.ts";
-import { ALL_CATEGORIES, createLineItemsSelector, NO_FILTERS, reviewLineItems, visibleFiles } from "../web/lineItems.ts";
+import { emptyState, type ChangeRequest, type DraftComment, type RemoteComment, type ReviewState } from "../../../../src/kit/review/state.ts";
+import { ALL_CATEGORIES, createLineItemsSelector, NO_FILTERS, reviewLineItems, visibleFiles } from "../../../../web/kit/review/lineItems.ts";
 
 const file = { path: "src/auth.ts", status: "modified", additions: 4, deletions: 1, binary: false, category: "impl", fingerprint: "fp1" } as const;
 
@@ -111,4 +111,27 @@ test("the token filter keeps files whose changes hold the token, and waits for t
   const filters = { ...NO_FILTERS, token: "check" };
   assert.deepEqual(visibleFiles(state, filters, new Set(), new Map(), patches).map((x) => x.path), ["a.ts"]);
   assert.deepEqual(visibleFiles(state, filters, new Set(), new Map()).map((x) => x.path), ["a.ts", "b.ts"], "no patches yet");
+});
+
+test("path globs keep files matching any glob, by new or old path", () => {
+  const files = [
+    { ...file, path: "src/auth.ts" },
+    { ...file, path: "docs/guide.md", category: "docs" as const },
+    { ...file, path: "lib/moved.ts", previousPath: "src/old.ts", status: "renamed" as const },
+  ];
+  const state = { ...emptyState(), files };
+  const shown = (paths: string) => visibleFiles(state, { ...NO_FILTERS, paths }, new Set(), new Map()).map((x) => x.path);
+  assert.deepEqual(shown("src"), ["src/auth.ts", "lib/moved.ts"], "a directory covers what is under it, by new or old path");
+  assert.deepEqual(shown("*.md, src/auth.ts"), ["src/auth.ts", "docs/guide.md"]);
+  assert.deepEqual(shown(""), ["src/auth.ts", "docs/guide.md", "lib/moved.ts"]);
+  assert.deepEqual(shown("src/{a,b}.ts"), ["src/auth.ts", "docs/guide.md", "lib/moved.ts"], "an invalid glob filters nothing");
+});
+
+test("contains keeps the files the server matched, and filters nothing until it answers", () => {
+  const state = { ...emptyState(), files: [{ ...file, path: "a.ts" }, { ...file, path: "b.ts" }] };
+  const filters = { ...NO_FILTERS, contains: "check" };
+  const shown = (containing?: ReadonlySet<string>) => visibleFiles(state, filters, new Set(), new Map(), undefined, containing).map((x) => x.path);
+  assert.deepEqual(shown(new Set(["b.ts"])), ["b.ts"]);
+  assert.deepEqual(shown(undefined), ["a.ts", "b.ts"]);
+  assert.deepEqual(visibleFiles(state, NO_FILTERS, new Set(), new Map(), undefined, new Set()).length, 2, "an empty pattern ignores old results");
 });

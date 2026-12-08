@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { runWorkflow } from "../../../../test/harness.ts";
 import reviewWorkflow from "../workflow.ts";
-import { addLocalWork, fakeGh, findingsInput, gitIn, makeRepo } from "./fixtures.ts";
+import { addLocalWork, fakeGh, findingsInput, gitIn, makeRepo } from "../../../../test/review/fixtures.ts";
 
 const harness = () => {
   const h = runWorkflow(reviewWorkflow);
@@ -134,6 +134,25 @@ test("a live review of a PR posts to GitHub only while the file matches the push
     assert.equal(gh.posts().length, 1);
   } finally {
     gitIn(prRepo.root, "checkout", "--", ".");
+    await close();
+  }
+});
+
+test("grep finds the changed files whose current text matches, with ripgrep's smart case", async () => {
+  const repo = makeRepo();
+  addLocalWork(repo.root);
+  const { review, close } = harness();
+  const grep = async (pattern: string) => (await review.routes.grep(new URLSearchParams({ pattern }))).split("\n").filter(Boolean).sort();
+  try {
+    await review.open({ worktree: repo.root });
+    assert.deepEqual(await grep("MAX_TOKEN"), ["src/limits.ts"]);
+    assert.deepEqual(await grep("max_token"), ["src/limits.ts"], "lower case matches any case");
+    assert.deepEqual(await grep("Max_token"), [], "a capital makes it case-sensitive");
+    assert.deepEqual(await grep("log\\('checked'\\)"), ["src/auth.ts"], "the pattern is a regex");
+    assert.deepEqual(await grep("no such text anywhere"), []);
+    assert.deepEqual(await grep(""), []);
+    await assert.rejects(review.routes.grep(new URLSearchParams({ pattern: "(" })), /regex parse error|unclosed/);
+  } finally {
     await close();
   }
 });

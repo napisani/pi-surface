@@ -1,14 +1,7 @@
 import type { SpecDimension } from "../../src/kit/options.ts";
 import css from "./DeltaBars.module.css";
+import { deltaColor } from "./deltaColor.ts";
 
-/** Green for a move the dimension's direction counts as a gain, red for a cost. */
-export function deltaColor(dimension: SpecDimension, v: number): string {
-  if (v === 0) {
-    return "var(--faint)";
-  }
-  const gain = dimension.direction === "benefit" ? v > 0 : v < 0;
-  return gain ? "var(--green)" : "var(--rose)";
-}
 
 /** Bars from a center line, one per spec dimension, colored by whether the move is a gain or a cost. */
 export function DeltaBars({ dimensions, deltas, range = 3 }: { dimensions: readonly SpecDimension[]; deltas: Readonly<Record<string, number>>; range?: number }) {

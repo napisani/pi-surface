@@ -1,6 +1,6 @@
 # pi-surface
 
-Browser-based design sessions, code review, PR feedback, and simplification reviews for [Pi](https://pi.dev).
+Browser-based design sessions, code review, PR feedback, simplification reviews, and interactive artifacts for [Pi](https://pi.dev).
 The agent works in your checkout. You compare options, read diffs, ask questions,
 and send change requests from a local web page. Page actions start a turn in Pi;
 the agent sends its answers back to the page.
@@ -14,7 +14,7 @@ You need:
 - Git and a browser. For GitHub PRs, install the [GitHub CLI](https://cli.github.com/)
   and run `gh auth login`. Local reviews and design sessions do not need `gh`.
 
-Install the extension and its three skills:
+Install the extension and its skills:
 
 ```sh
 pi install git:github.com/napisani/pi-surface
@@ -54,7 +54,20 @@ Run `/reload` after an update. You can pin an install to a commit by appending
 ## Use the workflows
 
 The bundled skills are explicit commands. Invoke one with `/skill:name`; they do
-not run automatically based on your prompt.
+not run automatically based on your prompt. These shortcuts open the page without
+a model turn:
+
+| Command | Opens |
+|---|---|
+| `/surface review --uncommitted` | Staged, unstaged and untracked work against HEAD |
+| `/surface review --branch [base]` | Working tree against the base branch’s merge base |
+| `/surface forge --draft <file.md>` | An existing draft for approval, without a design interview |
+| `/surface annotate <file.md>` | A read-only Markdown snapshot for comments |
+| `/surface annotate --last` | The last Pi reply with text, for comments |
+
+Quick annotations live in the Pi session, not in an artifact directory. They
+never edit the source. An imported Forge draft can be revised in Surface;
+approval records a verdict and does not start implementation.
 
 ### Review code
 
@@ -65,16 +78,45 @@ not run automatically based on your prompt.
 Browse split or unified diffs, filter the file tree, and select lines to ask a
 question or request a change. Send change requests in batches; the agent edits
 your checkout and reports the result on the page. You can also request a review
-with findings or a guided walkthrough. Each finding comes triaged (fix now, fix
-now while expanding scope, defer, or skip) and scored on a radar covering the
-issue and its fix. Findings whose fix you requested show whether it is queued,
-in progress, or applied.
+with findings or a guided walkthrough. The walkthrough opens on why the change
+exists, what it changes and an overview diagram, then steps through the code one
+idea at a time: each step's explanation and diagram sit above split diffs of
+just the hunks it covers, and the overview lists the files no step reaches.
+Each finding comes triaged (fix now, fix now while expanding scope, defer, or
+skip) and scored on a radar covering the issue and its fix. Findings whose fix
+you requested show whether it is queued, in progress, or applied.
 
 For a GitHub PR, give the skill a PR URL or number. Your own PR can use a live
 checkout for edits. Reviews of someone else's PR use a worktree pinned to the
 PR head. The agent drafts GitHub comments; you choose when to post them.
+**Review PR** in the header approves, requests changes or comments on the PR
+as a whole, with an optional comment.
 
 ![Code review page with an implementation file tree, split diff, and inline GitHub discussion](docs/images/review.png)
+
+### Review PRs requested from you, or your own
+
+```text
+/skill:surface-pr-review-inbox
+```
+
+See open GitHub.com PRs in two lists, across repositories or filtered by
+`owner/repo`: PRs that directly request the signed-in `gh` account's review,
+and that account's own open PRs, drafts included, for reviewing your own work
+before others do. The inbox shows GitHub's review decision, draft PRs, and your
+local comment drafts. Stacked PRs show their place, such as **Stack 2 of 3**,
+bottom first; click it to open another PR in the stack. A PR based on a branch no
+listed PR owns shows **on _branch_**. The **Author** filter narrows both lists to
+one author without refetching. Click a PR to open the same Files, Review, Walkthrough,
+and Comments tabs. **Inbox** returns to the lists; **`;fP`** jumps straight to
+another PR in either list. On your own PR, **Review PR** can only comment:
+GitHub refuses an approval or change request from the author.
+
+Reviews in the inbox are read-only. Surface fetches commits into bare Git
+repositories under `~/.cache/pi-surface/review-inbox/`; it never switches or
+creates a checkout. Refresh the inbox for new commits. Older snapshots keep
+their walkthroughs, findings, and drafts under **Other saved snapshots**.
+Only **Post** and **Review PR** send anything to GitHub.
 
 ### Design a change
 
@@ -117,13 +159,35 @@ a plan at a time; another opens it read-only until it takes over.
 
 ### Rich documents
 
-Plan artifacts, slice briefs, node findings and forge drafts open as Notion-style
-documents (Milkdown Crepe). Read or switch to Edit: your edits save into the
-document and its file, and the agent hears which sections you changed. Select a
-passage to comment; comments queue in the margin and go to the agent as one batch,
-which revises the document and answers each one. Fenced `mermaid`, `wireframe`
-and JSON `graph`, `matrix`, `stateMachine`, `archDiff` and `heatmap` blocks draw
-as live pictures inside the document.
+Plan artifacts, slice briefs, node findings, forge drafts and artifacts open as
+Notion-style documents (Milkdown Crepe). Read or switch to Edit: your edits save
+into the document and its file, and the agent hears which sections you changed.
+Select a passage to comment. Each comment sits in the margin level with its
+passage, joined to it by a line; comments queue there and go to the agent as one
+batch, which revises the document and answers each one. Resolved comments fold
+to one line. Fenced `mermaid`, `wireframe` and JSON `graph`, `matrix`,
+`stateMachine`, `archDiff` and `heatmap` blocks draw as live pictures inside the
+document.
+
+### Artifacts
+
+```text
+/skill:surface-artifact Explore how big the session cache needs to be.
+```
+
+For iterating on an idea beyond code: an architecture, an interface, an
+analysis, a chart. The agent writes one document that mixes prose and diagrams
+with live blocks: fenced `tsx:<id>` React components (bundled on your machine
+with esbuild) and `html:<id>` pages, each in a sandboxed iframe with no network.
+Drag a block's sliders and its values are saved with the artifact; a button in a
+block can send the agent a request; **Pin a comment** drops a comment on a point
+inside a block. Ask for changes from the box at the bottom of the page. Every
+revision, the agent's or yours, is a version you can read or restore. Select an
+earlier version and choose **Compare** to see its Markdown changes.
+
+Artifacts live outside any checkout, under `surface.artifacts.root` in Pi's
+settings (default `~/Work/artifacts`), one directory per slug: `artifact.md`,
+`versions/` and `state.json`. Any session reopens one by its slug.
 
 ### Second opinions
 
@@ -163,6 +227,24 @@ one beside its before/after code, pros and cons, and a radar against keeping the
 code; the overview adds up the lines and concepts removed. When every finding is
 decided, press **Send decisions to the agent**. The agent writes the accepted
 ones to a plan under `.scratch/` and leaves the code alone.
+
+### Keybindings
+
+```text
+/skill:surface-keybindings
+```
+
+The agent runs your project's keybinding extractor and shows every binding as a
+keyboard per context: remapper layers, the window manager, the terminal, tmux
+tables. Pick a platform and a modifier combination to see which keys are taken,
+which are free, and which only forward a chord nothing receives. Select a key to
+follow it through the stack, compare it with the other platform, and queue a
+change request; send the batch when ready. **Compare with** an upstream such as
+Omarchy asks the agent for bindings worth adopting, which you accept, decline or
+defer. The extractor's output format is in
+[references/catalog.md](skills/surface-keybindings/references/catalog.md). Try the
+[bundled example](skills/surface-keybindings/references/example/README.md) without
+writing a project extractor.
 
 These screenshots use the included demo fixtures, not a private repository or a
 live GitHub PR.
@@ -208,8 +290,8 @@ Every page open uses this setting: the one an opening tool triggers,
 `/surface`, and `/surface open`.
 
 Workflow state lives in Pi's session log. Resuming a session restores its page
-state. Diffs and file contents come from the checkout, so keep that checkout
-available. The server gets a new URL when the session restarts; use the current
+state. Diffs and file contents come from the checkout or the review inbox cache,
+so keep the corresponding files available. The server gets a new URL when the session restarts; use the current
 URL in Pi rather than an old bookmark.
 
 The server binds to `127.0.0.1` and checks a per-session URL token, the request
@@ -266,8 +348,11 @@ Preview a page with demo data and scripted agent replies:
 ```sh
 node scripts/dev-server.ts
 DEV_WORKFLOW=forge node scripts/dev-server.ts
+DEV_WORKFLOW=review-inbox node scripts/dev-server.ts
 DEV_WORKFLOW=feedback node scripts/dev-server.ts
 DEV_WORKFLOW=entropy node scripts/dev-server.ts
+DEV_WORKFLOW=keybindings node scripts/dev-server.ts
+DEV_WORKFLOW=artifact node scripts/dev-server.ts
 ```
 
 Each command prints a local URL. The default page is a local code review;

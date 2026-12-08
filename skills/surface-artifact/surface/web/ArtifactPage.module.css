@@ -1,0 +1,3 @@
+.crumb{color:var(--ink);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40vw}
+.main{padding-bottom:0}
+.column{max-width:var(--doc-page);margin:0 auto;display:flex;flex-direction:column;gap:8px}

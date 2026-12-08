@@ -1,0 +1,20 @@
+.viewer{position:relative}
+.viewport{overflow:hidden;cursor:grab;touch-action:pan-y pinch-zoom;border-radius:8px}
+.viewport:active{cursor:grabbing}
+.stage{transform-origin:0 0}
+.stage svg{display:block;margin:0 auto;max-width:100%;height:auto}
+.tools{position:absolute;top:6px;right:6px;z-index:2;display:flex;gap:2px;align-items:center;padding:3px;border:1px solid var(--line);border-radius:8px;background:color-mix(in srgb,var(--panel2) 92%,transparent);opacity:0;transition:opacity .15s}
+.viewer:hover .tools,.viewer:focus-within .tools,.expanded .tools{opacity:1}
+.scale{min-width:46px;padding:2px 4px;border:0;background:none;color:var(--dim);font:11px var(--mono);cursor:pointer}
+.scale:hover{color:var(--ink)}
+.backdrop{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;padding:24px;background:transparent;color:inherit}
+.backdrop[open]{display:flex}
+.backdrop::backdrop{background:#000c}
+.expanded{flex:1;display:flex;flex-direction:column;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;outline:none}
+.expanded .viewport{flex:1;min-height:0;touch-action:none}
+.expanded .stage{width:100%;height:100%}
+/* mermaid writes its own max-width inline; full screen fits the drawing to the window instead. */
+.expanded .stage svg{width:100% !important;height:100% !important;max-width:none !important}
+.hint{position:absolute;bottom:8px;left:12px;color:var(--faint);font-size:11px;pointer-events:none}
+.placeholder{display:flex;align-items:center;justify-content:center;color:var(--faint);font-size:12px;border:1px dashed var(--line);border-radius:8px}
+@media (prefers-reduced-motion:reduce){.tools{transition:none}}

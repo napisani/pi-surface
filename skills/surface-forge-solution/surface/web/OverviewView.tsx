@@ -24,6 +24,15 @@ function Metric({ value, label }: { value: number; label: string }) {
 
 export function OverviewView() {
   const state = useForge(selectState);
+  if (state.existingSource) {
+    return (
+      <>
+        <h2>Review existing draft</h2>
+        <Sub>Imported from {state.existingSource}. Approval records a verdict and does not run the plan.</Sub>
+        <DraftPanel />
+      </>
+    );
+  }
   const decided = state.decisions.flatMap((d) => {
     if (d.status !== "decided") {
       return [];

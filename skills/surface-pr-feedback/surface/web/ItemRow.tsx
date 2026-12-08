@@ -1,8 +1,9 @@
 import { memo } from "react";
 import { cx } from "../../../../web/kit/cx.ts";
-import { Badge, DRAFT_TONE, ROUND_TONE } from "../../../../web/kit/primitives/Badge.tsx";
+import { Badge } from "../../../../web/kit/primitives/Badge.tsx";
+import { DRAFT_TONE, ROUND_TONE } from "../../../../web/kit/primitives/badgeTones.ts";
 import { Text } from "../../../../web/kit/primitives/Text.tsx";
-import { ROUND_LABEL } from "../../../../web/kit/RoundThread.tsx";
+import { ROUND_LABEL } from "../../../../web/kit/roundLabel.ts";
 import type { FeedbackItem } from "../state.ts";
 import css from "./ItemRow.module.css";
 import { DECISION_LABEL, DECISION_TONE, KIND, RECOMMENDATION_TONE, short } from "./labels.ts";

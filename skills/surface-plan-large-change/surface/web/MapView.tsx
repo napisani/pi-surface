@@ -18,7 +18,7 @@ import { openNode } from "./nav.ts";
 
 const MAP_TARGET = { kind: "map", id: "map", label: "the map" };
 
-export function toneOf(plan: Plan, node: PlanNode): GraphTone {
+function toneOf(plan: Plan, node: PlanNode): GraphTone {
   if (node.status === "decided") {
     return "done";
   }
@@ -32,7 +32,7 @@ export function toneOf(plan: Plan, node: PlanNode): GraphTone {
 }
 
 /** The map as a graph: blockers point at what they block; fog floats unattached. */
-export function mapGraph(plan: Plan): Graph {
+function mapGraph(plan: Plan): Graph {
   return {
     nodes: [
       ...plan.nodes.map((n) => ({ id: n.id, label: `${n.id} ${n.title}`, group: n.type, tone: toneOf(plan, n), note: `${n.type} · ${n.mode}` })),

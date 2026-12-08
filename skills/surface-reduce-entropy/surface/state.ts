@@ -56,6 +56,7 @@ export interface FindingInput {
   lines: number;
   /** The types, files, options, layers or dependencies that disappear. */
   concepts: string[];
+  check?: string;
   pros: string[];
   cons: string[];
   /** The first is the before/after diff. */
@@ -96,7 +97,7 @@ const unsend = (state: EntropyState): PatchOp[] => (state.submitted ? [replace(s
 /** Returns every problem with a finding, or none. */
 export function validateFinding(f: FindingInput): string[] {
   const errors: string[] = [];
-  for (const [field, text] of [["title", f.title], ["givesUp", f.givesUp], ["simplification", f.simplification]] as const) {
+  for (const [field, text] of [["title", f.title], ["givesUp", f.givesUp], ["simplification", f.simplification], ...(f.check === undefined ? [] : [["check", f.check]] as const)] as const) {
     if (!text.trim()) {
       errors.push(`${field} is empty`);
     } else if (text.length > MAX_TEXT) {
