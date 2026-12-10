@@ -1,4 +1,5 @@
 import { SurfaceError } from "../host/workflow.ts";
+import { architectureVisualProblem, type Sequence, type SystemMap } from "./architectureVisuals.ts";
 import { MAX_VIEW_HTML } from "./sandbox.ts";
 import { parseWireframe } from "./wireframe.ts";
 
@@ -112,6 +113,8 @@ export type Visual =
   | (VisualCommon & { kind: "data"; tables: DataTable[]; code?: { lang?: string; text: string } })
   | (VisualCommon & { kind: "query"; lang?: string; command: string; result: DataTable })
   | (VisualCommon & ({ kind: "graph" } & Graph))
+  | (VisualCommon & { kind: "sequence" } & Sequence)
+  | (VisualCommon & { kind: "systemMap" } & SystemMap)
   | (VisualCommon & { kind: "matrix"; rows: string[]; columns: string[]; cells: MatrixCell[][] })
   | (VisualCommon & { kind: "stateMachine"; states: MachineState[]; transitions: MachineTransition[] })
   | (VisualCommon & { kind: "archDiff"; before: Graph; after: Graph; changed?: string[] })
@@ -173,6 +176,9 @@ function structureProblem(visual: Visual): string | undefined {
   switch (visual.kind) {
     case "graph":
       return graphProblem(visual, "graph visual");
+    case "sequence":
+    case "systemMap":
+      return architectureVisualProblem(visual);
     case "matrix":
       return gridProblem(visual.rows, visual.columns, visual.cells, "matrix visual");
     case "heatmap":
@@ -195,7 +201,7 @@ function structureProblem(visual: Visual): string | undefined {
   }
 }
 
-const STRUCTURED: ReadonlySet<VisualKind> = new Set(["graph", "matrix", "heatmap", "stateMachine", "archDiff", "wireframe", "view"]);
+const STRUCTURED: ReadonlySet<VisualKind> = new Set(["graph", "sequence", "systemMap", "matrix", "heatmap", "stateMachine", "archDiff", "wireframe", "view"]);
 
 /** What a visual of its kind lacks, or undefined when it is complete. */
 function missingPart(visual: Visual): string | undefined {

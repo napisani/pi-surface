@@ -1,12 +1,15 @@
 // Fenced blocks that render as pictures inside a document: mermaid,
 // wireframes, the kit's structured visuals written as JSON, and, where the
 // workflow runs them, live html and tsx blocks.
+import { decodeArchitectureVisual } from "../../../src/kit/architectureVisuals.ts";
 import { validateVisual, type Visual } from "../../../src/kit/code.ts";
 import { parseLiveLanguage, type LiveKind } from "../../../src/kit/liveFences.ts";
 
 /** Fence languages for the structured kinds, lowercased as editors report them. */
 const JSON_KINDS = new Map<string, Visual["kind"]>([
   ["graph", "graph"],
+  ["sequence", "sequence"],
+  ["systemmap", "systemMap"],
   ["matrix", "matrix"],
   ["statemachine", "stateMachine"],
   ["archdiff", "archDiff"],
@@ -24,6 +27,9 @@ export function fenceVisual(language: string, content: string): Visual | { error
   const kind = JSON_KINDS.get(language);
   if (!kind) {
     return null;
+  }
+  if (kind === "sequence" || kind === "systemMap") {
+    return decodeArchitectureVisual(kind, content);
   }
   let parsed: unknown;
   try {

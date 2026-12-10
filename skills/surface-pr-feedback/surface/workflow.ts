@@ -1,4 +1,5 @@
 import { Type } from "typebox";
+import { reportOpenedPage, StackReply } from "../../../src/kit/stackPageReply.ts";
 import { defineSurfaceTool, defineWorkflow } from "../../../src/host/workflow.ts";
 import { codeRefSchema, LabeledVisual } from "../../../src/kit/schemas.ts";
 import { parseAction, type PageAction } from "./actions.ts";
@@ -32,16 +33,19 @@ const open = defineSurfaceTool({
     "When items need triage, the result carries the triage request: triage them now with surface_feedback_triage. Otherwise end your turn; page requests arrive as 'Surface · feedback ·' messages.",
   promptSnippet: "surface_feedback_open: show a PR's review feedback on the feedback page to triage, fix, commit and reply",
   parameters: Type.Object({
+    stackReply: Type.Optional(StackReply),
+    reopen: Type.Optional(Type.Boolean({ description: "Bring the page back to the browser even if it was previously opened in this session." })),
     worktree: Type.String({ description: "Absolute path of the user's checkout of the PR branch." }),
     pr: Type.Optional(Type.String({ description: "PR number, URL, or branch, as gh pr view accepts it. Omit for feedback from chat on local work." })),
     base: Type.Optional(Type.String({ description: "Without a PR: the ref to treat as the base. Defaults to the default branch." })),
   }),
   async run(session: FeedbackSession, params) {
-    const opened = await session.open(params);
+    const opened = await session.open(params, { open: params.reopen || undefined });
     const { pr, items, target } = session.state;
     const what = pr ? `${pr.owner}/${pr.repo}#${pr.number} "${pr.title}"` : `local work on ${target!.branch || "a detached HEAD"}`;
+    const report = await reportOpenedPage(params.stackReply, pr, "feedback", opened.url, params.worktree);
     const hidden = items.filter((i) => i.hidden).length;
-    const head = `Opened ${what} on the feedback page: ${opened.url}\n${items.length} feedback items${hidden ? ` (${hidden} hidden bot comments)` : ""}.${opened.warning ? `\nWarning: ${opened.warning}. Tell the user.` : ""}`;
+    const head = `Opened ${what} on the feedback page: ${opened.url}${report}\n${items.length} feedback items${hidden ? ` (${hidden} hidden bot comments)` : ""}.${opened.warning ? `\nWarning: ${opened.warning}. Tell the user.` : ""}`;
     if (!opened.triage) {
       return { text: `${head}\nNothing needs triage. End your turn; page requests arrive as messages.`, details: { url: opened.url }, terminate: true };
     }

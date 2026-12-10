@@ -14,6 +14,7 @@ import feedback from "../skills/surface-pr-feedback/surface/workflow.ts";
 import plan from "../skills/surface-plan-large-change/surface/workflow.ts";
 import entropy from "../skills/surface-reduce-entropy/surface/workflow.ts";
 import keybindings from "../skills/surface-keybindings/surface/workflow.ts";
+import stack from "../skills/surface-stack-coordinator/surface/workflow.ts";
 import artifact from "../skills/surface-artifact/surface/workflow.ts";
 import { git } from "../src/kit/git.ts";
 import { mermaidErrors } from "../src/kit/mermaid.ts";
@@ -23,8 +24,9 @@ import { browserArgv, configuredBrowser, defaultBrowser, type BrowserCommand } f
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const WEB_ROOT = join(ROOT, "web");
 
-export const WORKFLOWS: AnyWorkflow[] = [forge, review, reviewInbox, feedback, plan, entropy, keybindings, artifact];
+export const WORKFLOWS: AnyWorkflow[] = [forge, review, reviewInbox, feedback, plan, entropy, keybindings, artifact, stack];
 const SKILLS = new Map([
+  ["stack", "surface-stack-coordinator"],
   ["review", "surface-code-review"],
   ["review-inbox", "surface-pr-review-inbox"],
   ["forge", "surface-forge-solution"],

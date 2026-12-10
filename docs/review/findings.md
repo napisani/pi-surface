@@ -2,6 +2,8 @@
 
 `surface_review_findings` takes the consolidated, verified review report. The page shows every finding with its code and visuals, so each one has to stand on its own when the user opens it cold.
 
+Apply the [review writing guide](writing.md) to the summary and each finding, including captions, score explanations and triage reasons. Keep quoted evidence exact.
+
 ## Review and verify
 
 Read the diff and surrounding code in the named worktree. Check correctness,

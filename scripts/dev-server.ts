@@ -4,6 +4,7 @@
 //   node scripts/dev-server.ts                                # review: local changes, no PR
 //   DEV_WORKFLOW=review DEV_MODE=pr node scripts/dev-server.ts      # someone else's PR, pinned
 //   DEV_WORKFLOW=review DEV_MODE=pr-live node scripts/dev-server.ts # your own PR, live working tree
+//   DEV_WORKFLOW=stack node scripts/dev-server.ts             # three PRs with simulated owning agents
 //   DEV_WORKFLOW=review-inbox node scripts/dev-server.ts      # requested reviews in two repos
 //   DEV_WORKFLOW=feedback node scripts/dev-server.ts          # a PR with review feedback
 //   DEV_WORKFLOW=feedback DEV_MODE=chat node scripts/dev-server.ts  # local work, feedback from chat
@@ -49,8 +50,12 @@ import type { ArtifactAction } from "../skills/surface-artifact/surface/actions.
 import { cacheArtifact } from "../skills/surface-artifact/surface/test/fixtures.ts";
 import artifactWorkflow from "../skills/surface-artifact/surface/workflow.ts";
 
+import stackWorkflow from "../skills/surface-stack-coordinator/surface/workflow.ts";
+import { stackFixture } from "../skills/surface-stack-coordinator/surface/test/fixture.ts";
+
 const workflowId = process.env.DEV_WORKFLOW ?? "review";
 const mode = process.env.DEV_MODE ?? (workflowId === "feedback" ? "pr" : "local");
+const stack = workflowId === "stack" ? stackFixture() : undefined;
 const inbox = workflowId === "review-inbox" ? inboxFixture() : undefined;
 if (inbox) {
   process.once("exit", inbox.cleanup);
@@ -58,6 +63,7 @@ if (inbox) {
   process.once("SIGTERM", () => process.exit(0));
 }
 const WORKFLOWS = new Map<string, AnyWorkflow>([
+  ["stack", stackWorkflow],
   ["forge", forgeWorkflow],
   ["review", reviewWorkflow],
   ["review-inbox", { ...reviewInboxWorkflow, create: (ctx) => new InboxSession(ctx, inbox?.cache) }],
@@ -90,7 +96,7 @@ const surface = new Surface(
       console.log(`\n[agent would receive]\nSurface · ${id} · ${content}\n`);
       agent(action);
     },
-    runner: inbox?.runner ?? spawnRunner,
+    runner: stack?.runner ?? inbox?.runner ?? spawnRunner,
     settings: () => ({ surface: { plans: { root: plansRoot }, artifacts: { root: artifactsRoot } } }),
     models: () => ["openai-codex/gpt-6-luna", "openai-codex/gpt-5.5", "claude-bridge/claude-sonnet-5-5"],
   },
@@ -549,6 +555,16 @@ async function startArtifact(): Promise<string> {
 }
 
 const START = new Map([
+  ["stack", async () => {
+    const session = surface.typed(stackWorkflow).session;
+    agent = () => {
+      const step = session.state.cascade;
+      if (step?.phase === "running") {
+        later(() => session.report(step.id, step.send, true, "Fixture branch updated"));
+      }
+    };
+    return session.open("/work/1", "example/dates", 2);
+  }],
   ["artifact", startArtifact],
   ["keybindings", startKeybindings],
   ["plan", startPlan],

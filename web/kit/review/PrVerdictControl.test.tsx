@@ -14,6 +14,14 @@ test("local changes have nothing to review", () => {
   assert.equal(container.innerHTML, "");
 });
 
+test("a session without verdict support renders without offering a PR review", () => {
+  for (const target of [null, pr]) {
+    const { container, unmount } = renderSurface(<PrVerdictControl />, { pr: target });
+    assert.equal(container.innerHTML, "");
+    unmount();
+  }
+});
+
 test("a change request needs a comment; the verdict posts with it", () => {
   const { posts } = renderSurface(<PrVerdictControl />, { ...emptyState(), pr });
   fireEvent.click(screen.getByRole("button", { name: "Review PR" }));

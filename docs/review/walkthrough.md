@@ -2,7 +2,7 @@
 
 A walkthrough guides a newcomer through the change: a reader who has never seen this code and needs to build a mental model of it before judging the diff. The page opens on the summary and its overview diagram, then walks the steps in order. Each step shows its explanation and visual above the diff hunks it points at.
 
-Write for the newcomer throughout. Use plain, whole sentences. Define a term the first time it appears, and name a thing by its role before its identifier: "the retry scheduler (`scheduleRetry`)". Keep text short, but never so short that the newcomer has to reread it or guess.
+Follow the [review writing guide](writing.md) for the overview, diagram labels and step explanations. Name a thing by its role before its identifier: "the retry scheduler (`scheduleRetry`)". Keep text short, but never so short that the newcomer has to reread it or guess.
 
 ## Explore
 

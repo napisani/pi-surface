@@ -12,6 +12,7 @@ Workflows today:
 | `surface-forge-solution` | `forge`: design decisions, drafts and their approval | `surface_forge_ask` |
 | `surface-code-review` | `review`: diffs, change requests, findings, walkthrough, GitHub comments | `surface_review_open` |
 | `surface-pr-review-inbox` | `review-inbox`: PRs requesting your review and your own open PRs, as independent pinned reviews | `surface_review_inbox_open` |
+| `surface-stack-coordinator` | `stack`: PR readiness and serialized parent updates in per-PR muxsy sessions | `surface_stack_open` |
 | `surface-pr-feedback` | `feedback`: triage, fix rounds, commits, pushes, replies | `surface_feedback_open` |
 | `surface-plan-large-change` | `plan`: a multi-session plan's map of decisions, architecture, slices (exported to beads or Linear), artifacts | `surface_plan_open` |
 | `surface-reduce-entropy` | `entropy`: simplification findings to accept or decline, their trade-offs, net effect | `surface_entropy_findings` |

@@ -37,7 +37,7 @@ export interface SurfaceContext<S> {
   notifyAgent(content: string, action: SurfaceAction): void;
   /** Tells the agent on its next turn without starting one, e.g. that the user edited a document. */
   inform(content: string, action: SurfaceAction): void;
-  /** This workflow's page URL. Starts the server, and opens the browser the first time. */
+  /** This workflow's page URL. Starts the server. By default opens the browser only the first time; true explicitly reopens it. */
   url(options?: { open?: boolean }): Promise<string>;
   now(): string;
   runner: Runner;

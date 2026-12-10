@@ -20,7 +20,7 @@ const DONE = {
 } satisfies Record<ReviewEvent, { label: string; tone: Tone }>;
 
 const selectPr = (s: ReviewState) => s.pr;
-const selectLast = (s: ReviewState) => s.verdicts.at(-1);
+const selectVerdicts = (s: ReviewState) => s.verdicts;
 
 interface VerdictFormProps {
   pr: ReviewPr;
@@ -98,7 +98,7 @@ function LastVerdict({ verdict }: { verdict?: PrVerdict }) {
 /** `own` marks the signed-in user's own PR, which GitHub lets them comment on but not approve or block. */
 export function PrVerdictControl({ own = false }: { own?: boolean }) {
   const pr = useReview(selectPr);
-  const last = useReview(selectLast);
+  const verdicts = useReview(selectVerdicts);
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const [body, setBody] = useDraft("pr-verdict");
@@ -110,9 +110,11 @@ export function PrVerdictControl({ own = false }: { own?: boolean }) {
       modal.close();
     }
   }, [open]);
-  if (!pr) {
+  // A running host can serve a newer page bundle before it supports PR verdicts.
+  if (!pr || !verdicts) {
     return null;
   }
+  const last = verdicts.at(-1);
   const failed = last?.status === "failed" ? last : undefined;
   const show = () => {
     if (failed && !body.trim()) {

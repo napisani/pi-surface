@@ -124,7 +124,7 @@ export class Surface {
       inform: (content, action) => (this.#host.inform ?? this.#host.notifyAgent)(id, content, action),
       url: async (options) => {
         const url = await this.url(id);
-        if (options?.open !== false && !this.#opened.has(id)) {
+        if (options?.open === true || (options?.open !== false && !this.#opened.has(id))) {
           this.#opened.add(id);
           this.#host.opened?.(url);
         }

@@ -85,6 +85,10 @@ Hidden Files tabs stay mounted but have no active keyboard commands.
   when in a review. A new set of commits opens as a separate snapshot.
 - Review tabs keep the pinned code-review bindings above.
 
+## Stack coordinator
+
+`]p` / `[p` select the next / previous PR in landing order. `<leader>e` refreshes status without dispatching work. Prompts and cascade supplements stay with their PR when navigating.
+
 ## PR feedback
 
 - `<leader>e` refreshes feedback; `<leader>co` opens Changes.

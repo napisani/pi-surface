@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 Resolve the worktree and comparison below, then call `surface_review_open`. Opening and reviewing are read-only. Edit only for a change request; finish each page request with its publish tool. The user posts to GitHub, comments and PR reviews alike.
 
-Write page text for a newcomer to this code: plain, whole sentences and concrete words, each term defined before it is used. Name the failing input, code path, and consequence. Keep it short where you can, but clear first. Cut filler, inflated claims, and commentary that tells the reader what to think.
+Use the [review writing guide](../../docs/review/writing.md) for every explanation you write, including findings, overviews, walkthrough steps, visual captions, answers, corrections and comment drafts.
 
 You put code on the page with `surface_review_open`, then serve the user's requests from it. The page belongs to the user. They browse diffs, annotate lines, ask questions, and post comments. You do the work behind its buttons.
 
@@ -44,7 +44,7 @@ A `pr-review-<N>` worktree you created earlier can move to a new head with `git 
 
 ## 3. Open the page
 
-Call `surface_review_open`. It opens the browser and ends your turn. Tell the user only that the page is up. If it fails on missing commits or a missing base, run the fetch it names and call it again.
+Call `surface_review_open` (pass `reopen: true` when asked to bring the page back to the browser). For a stack coordinator request, include `stackReply` with the supplied request ID and the sending agent ID from the local muxsy envelope; the open tool returns the page link to the coordinator before the turn ends. It opens the browser and ends your turn. Tell the user only that the page is up. If it fails on missing commits or a missing base, run the fetch it names and call it again.
 
 ## 4. Serve page requests
 

@@ -1,0 +1,96 @@
+.page {
+  display: grid;
+  grid-template-columns: minmax(15rem, 1fr) minmax(0, 2fr);
+  gap: clamp(1rem, 4vw, 4rem);
+  max-width: 80rem;
+  margin: auto;
+  padding: clamp(1rem, 3vw, 3rem);
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+.rail {
+  position: sticky;
+  top: 4rem;
+}
+.rail p,
+.detail p {
+  color: var(--dim);
+}
+.rail ol {
+  padding-left: 1.8rem;
+  border-left: 2px solid var(--line);
+  margin-left: 0.4rem;
+}
+.rail li {
+  padding: 0.3rem 0;
+  color: var(--teal);
+}
+.rail button {
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: 0.35rem;
+  padding: 0.65rem;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.rail button[aria-current] {
+  border-color: var(--teal);
+  background: var(--panel2);
+}
+.rail small {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--amber);
+}
+.detail h1 {
+  font-size: clamp(1.4rem, 2.4vw, 2rem);
+  margin: 0.3rem 0;
+}
+.detail section {
+  border-bottom: 1px solid var(--line);
+  padding: 0 0 1.4rem;
+  margin-bottom: 1.5rem;
+}
+.detail .run {
+  border-left: 3px solid var(--teal);
+  background: var(--panel);
+  padding: 1rem;
+}
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 1rem;
+  margin-bottom: 0;
+}
+.facts dt {
+  color: var(--dim);
+}
+.facts dd {
+  margin: 0;
+  font-weight: 600;
+}
+.detail label {
+  display: block;
+  margin: 1rem 0 0.5rem;
+}
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.page :focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+@media (max-width: 700px) {
+  .page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rail {
+    position: static;
+  }
+}

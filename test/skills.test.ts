@@ -28,13 +28,14 @@ test("the package manifest loads the extension and all bundled skills without ex
   assert.ok(extension.tools.has("surface_entropy_findings"));
   assert.ok(extension.tools.has("surface_keybindings_open"));
   assert.ok(extension.tools.has("surface_artifact_open"));
+  assert.ok(extension.tools.has("surface_stack_open"));
   assert.deepEqual(loader.getSkills().diagnostics, []);
   assert.deepEqual(
     loader.getSkills().skills
       .filter((skill) => skill.filePath.startsWith(join(root, "skills/")))
       .map((skill) => skill.name)
       .sort(),
-    ["surface-artifact", "surface-code-review", "surface-forge-solution", "surface-keybindings", "surface-plan-large-change", "surface-pr-feedback", "surface-pr-review-inbox", "surface-reduce-entropy"],
+    ["surface-artifact", "surface-code-review", "surface-forge-solution", "surface-keybindings", "surface-plan-large-change", "surface-pr-feedback", "surface-pr-review-inbox", "surface-reduce-entropy", "surface-stack-coordinator"],
   );
 });
 
@@ -53,6 +54,7 @@ test("Pi's own loader accepts every skill pi-surface ships, and only the user ca
       ["surface-pr-feedback", true],
       ["surface-pr-review-inbox", true],
       ["surface-reduce-entropy", true],
+      ["surface-stack-coordinator", true],
     ],
   );
 });

@@ -30,7 +30,7 @@ The page works in the user's own checkout of the PR branch, since that is where 
 
 ## 2. Open and triage
 
-Call `surface_feedback_open`. If it fails on missing commits, run the fetch it names and call it again. If it returns a warning, tell the user in one line.
+Call `surface_feedback_open` (pass `reopen: true` when asked to bring the page back to the browser). For a stack coordinator request, include `stackReply` with the supplied request ID and the sending agent ID from the local muxsy envelope; the open tool returns the page link to the coordinator before the turn ends. If it fails on missing commits, run the fetch it names and call it again. If it returns a warning, tell the user in one line.
 
 When the result carries a triage request, triage every listed item per [references/triage.md](references/triage.md) and publish with `surface_feedback_triage`. With many items, publish in batches (`final: false`) so the page fills as you go, and finish with `final: true`. Then end your turn; tell the user only that the page is up. When nothing needs triage, the tool ends your turn for you.
 

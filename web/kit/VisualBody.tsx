@@ -7,7 +7,9 @@ import { HeatmapView } from "./HeatmapView.tsx";
 import { MatrixView } from "./MatrixView.tsx";
 import { Mermaid } from "./Mermaid.tsx";
 import { SandboxedView } from "./SandboxedView.tsx";
+import { SequenceView } from "./SequenceView.tsx";
 import { StateMachineView } from "./StateMachineView.tsx";
+import { SystemMapView } from "./SystemMapView.tsx";
 import { UnifiedDiff } from "./UnifiedDiff.tsx";
 import css from "./VisualBody.module.css";
 import { WireframeView } from "./WireframeView.tsx";
@@ -42,6 +44,10 @@ export function VisualBody({ visual }: { visual: Visual }) {
       return <UnifiedDiff text={visual.unified} />;
     case "graph":
       return <GraphView graph={visual} />;
+    case "sequence":
+      return <SequenceView sequence={visual} />;
+    case "systemMap":
+      return <SystemMapView map={visual} />;
     case "matrix":
       return <MatrixView rows={visual.rows} columns={visual.columns} cells={visual.cells} />;
     case "stateMachine":

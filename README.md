@@ -118,6 +118,23 @@ creates a checkout. Refresh the inbox for new commits. Older snapshots keep
 their walkthroughs, findings, and drafts under **Other saved snapshots**.
 Only **Post** and **Review PR** send anything to GitHub.
 
+### Coordinate a stack of PRs
+
+`/skill:surface-stack-coordinator owner/repo#123` opens the chain containing
+that PR, in landing order. Use a separate coordinator session and one local
+worktree, tmux session and Pi agent per PR. Refresh reads GitHub and muxsy;
+reopen with a seed to discover a changed stack. The page does not enqueue
+or land PRs.
+
+Select a row to see its checks, reviews, unresolved threads and merge gate, or
+ask its owner to open live review or feedback. When the owner reports the page URL,
+**Review** and **Feedback** links appear beside that PR in the landing order.
+Click a link to visit the page without sending another prompt; launch again
+if the owning session restarts its page server. A merge or rebase cascade
+updates the selected branch and its descendants, in order. Each owner's Pi
+needs the corresponding `merge-parent-into-branch` or `rebase-from-parent`
+skill. Stop prevents further steps, not an update already sent.
+
 ### Design a change
 
 ```text

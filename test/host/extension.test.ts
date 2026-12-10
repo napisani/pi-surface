@@ -231,13 +231,13 @@ test("an always-declared tool is active from the start and runs without opening 
 test("the extension registers every workflow's tools under the surface prefix", async () => {
   const host = fakePi();
   registerSurface(host.pi);
-  assert.deepEqual(WORKFLOWS.map((w) => w.id), ["forge", "review", "review-inbox", "feedback", "plan", "entropy", "keybindings", "artifact"]);
+  assert.deepEqual(WORKFLOWS.map((w) => w.id), ["forge", "review", "review-inbox", "feedback", "plan", "entropy", "keybindings", "artifact", "stack"]);
   assert.ok([...host.tools.keys()].every((name) => name.startsWith("surface_")));
   assert.deepEqual(
     [...host.tools.values()].filter((t) => t.defaultActive).map((t) => t.name),
-    ["surface_forge_ask", "surface_review_open", "surface_review_inbox_open", "surface_feedback_open", "surface_plan_open", "surface_plan_slice_report", "surface_entropy_findings", "surface_keybindings_open", "surface_artifact_open"],
+    ["surface_forge_ask", "surface_review_open", "surface_review_inbox_open", "surface_feedback_open", "surface_plan_open", "surface_plan_slice_report", "surface_entropy_findings", "surface_keybindings_open", "surface_artifact_open", "surface_stack_open"],
   );
-  assert.equal(host.tools.size, 56);
+  assert.equal(host.tools.size, 59);
 });
 
 test("a tool whose save fails becomes a tool error, though the tool itself never waits for its saves", async () => {

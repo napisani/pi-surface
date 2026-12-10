@@ -131,9 +131,9 @@ export class FeedbackSession implements WorkflowSession<PageAction> {
   }
 
   /** Loads a PR or local work, starts triage for items without an analysis, and returns the page URL. */
-  async open(input: OpenInput): Promise<Opened> {
+  async open(input: OpenInput, options?: { open?: boolean }): Promise<Opened> {
     const warning = await this.#load(input);
-    const url = await this.url();
+    const url = await this.#ctx.url(options);
     const ids = untriaged(this.state);
     if (!ids.length || this.state.triage.status === "running") {
       return { url, warning };

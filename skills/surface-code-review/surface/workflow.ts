@@ -1,4 +1,5 @@
 import { Type } from "typebox";
+import { reportOpenedPage, StackReply } from "../../../src/kit/stackPageReply.ts";
 import { defineSurfaceTool, defineWorkflow } from "../../../src/host/workflow.ts";
 import { Anchor } from "../../../src/kit/schemas.ts";
 import { parseAction, type PageAction } from "../../../src/kit/review/actions.ts";
@@ -16,20 +17,23 @@ const open = defineSurfaceTool({
     "The turn ends after it; the user's requests from the page arrive as 'Surface · review ·' messages.",
   promptSnippet: "surface_review_open: show local changes or a GitHub PR on the review page (diffs, change requests, comments, findings, walkthrough)",
   parameters: Type.Object({
+    stackReply: Type.Optional(StackReply),
+    reopen: Type.Optional(Type.Boolean({ description: "Bring the page back to the browser even if it was previously opened in this session." })),
     worktree: Type.String({ description: "Absolute path of the checkout to read code and diffs from." }),
     pr: Type.Optional(Type.String({ description: "PR number, URL, or branch, as gh pr view accepts it. Omit for local changes." })),
     base: Type.Optional(Type.String({ description: "Without a PR: the ref to compare against (its merge base with HEAD). Defaults to the default branch; HEAD shows only uncommitted changes." })),
     live: Type.Optional(Type.Boolean({ description: "Read the working tree and allow change requests. Defaults to true without a PR and false with one; set true for the user's own checkout of their PR." })),
   }),
   async run(session: ReviewSession, params) {
-    const url = await session.open(params);
+    const url = await session.open(params, { open: params.reopen || undefined });
     const { target, pr, files, remote } = session.state;
+    const report = await reportOpenedPage(params.stackReply, pr, "review", url, params.worktree);
     const t = target!;
     const counts = ["impl", "test", "docs", "config"].map((c) => `${files.filter((f) => f.category === c).length} ${c}`).join(", ");
     const what = pr ? `${pr.owner}/${pr.repo}#${pr.number} "${pr.title}" (${remote.length} existing review comments)` : `local changes on ${t.branch || "a detached HEAD"}`;
     return {
       text:
-        `Opened ${what} on the review page: ${url}\n` +
+        `Opened ${what} on the review page: ${url}${report}\n` +
         `${t.mode} review against ${t.baseRef} (merge base ${t.mergeBase.slice(0, 12)}); ${files.length} files (${counts}).\n` +
         "End your turn now. Do not wait or poll; page requests arrive as messages.",
       details: { url, mode: t.mode, number: pr?.number },

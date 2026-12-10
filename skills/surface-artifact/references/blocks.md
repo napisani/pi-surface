@@ -7,6 +7,7 @@ Fenced blocks in an artifact render as pictures or as running views. Pick the pl
 | ` ```mermaid ` | mermaid source | flows, sequences, ER and state diagrams |
 | ` ```wireframe ` | the wireframe language below | the shape of a screen |
 | ` ```graph ` ` ```matrix ` ` ```stateMachine ` ` ```archDiff ` ` ```heatmap ` | one JSON object, the fields below | components, option comparisons, lifecycles, before/after architecture, concentration |
+| ` ```sequence ` ` ```systemMap ` | native diagrams with selectable events or modules | execution order across owners; architecture at several levels of detail |
 | ` ```html:<id> ` | a live sandboxed HTML page | a quick interactive table or form, no build step |
 | ` ```tsx:<id> ` | a live React component | simulations, charts, explorers, interface prototypes |
 
@@ -21,6 +22,40 @@ One JSON object per fence. A block with bad JSON shows its error instead of the 
 - `stateMachine`: `{ "states": [{ "id", "label", "initial"?, "final"?, "bad"? }], "transitions": [{ "from", "to", "event", "bad"? }] }`, exactly one initial state.
 - `archDiff`: `{ "before": <graph>, "after": <graph>, "changed"?: [ids] }`. Nodes only in after read as added; only in before, as removed.
 - `heatmap`: `{ "rows": [..], "columns": [..], "values": [[numbers]] }`, higher is hotter.
+
+## Architecture exploration
+
+Use `sequence` when the reader asks *who does what, and in what order?* Put actors in column order. Keep the steps short; select a step on the page to see its explanation and source. Use a separate trace for a branch, a retry path, or an old implementation. Time labels come from the author; row height does not encode elapsed time.
+
+```sequence
+{
+  "participants": [{"id":"api","label":"API"},{"id":"worker","label":"Worker"}],
+  "traces": [{"id":"write","label":"Write with approval","steps":[
+    {"id":"open","kind":"call","from":"api","to":"worker","label":"Propose change"},
+    {"id":"hold","kind":"wait","at":"worker","label":"Wait for approval","detail":"No write runs while this waits."},
+    {"id":"finish","kind":"return","from":"worker","to":"api","label":"Return receipt"}
+  ]}]
+}
+```
+
+- Participants and traces can carry `detail`. Steps are in display order. `call`, `return`, `async`, and `retry` take `from`/`to`; `work`, `wait`, `failure`, and `commit` take `at`.
+- A step can add `elapsed` (a display label such as `43.2 s`), `detail`, and `source: { "label": "Read the handler", "url": "https://…" }`. Source links must be absolute HTTPS URLs without credentials.
+
+Use `systemMap` when the reader asks *which parts live inside this system, and where does it connect?* Put a few top-level boundaries first; the first is selected initially. Add modules beneath them using `parent` and connect the actual endpoints with verbs. A closed boundary groups its external connections; selecting a child shows that child's neighbors rather than all of its siblings' edges.
+
+```systemMap
+{
+  "nodes": [
+    {"id":"app","label":"Application"},
+    {"id":"api","parent":"app","label":"API","detail":"Checks who may write."},
+    {"id":"storage","label":"Storage"},
+    {"id":"journal","parent":"storage","label":"Journal","record":"One receipt per accepted operation."}
+  ],
+  "edges": [{"from":"api","to":"journal","label":"Commits receipt"}]
+}
+```
+
+`nodes` have unique IDs and may add `detail`, `record`, or an HTTPS `source` with the same shape as in `sequence`. `edges` refer to known module IDs and may add `detail`. Connections inside the selected boundary are available when you open the relevant child.
 
 ## Wireframes
 

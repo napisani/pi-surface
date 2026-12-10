@@ -1,5 +1,6 @@
 // TypeBox schemas for kit types that appear in tool parameters.
 import { Type } from "typebox";
+import { Sequence, SystemMap } from "./architectureVisuals.ts";
 
 export const Table = Type.Object({
   caption: Type.Optional(Type.String()),
@@ -33,6 +34,8 @@ function visualKinds(extra: Record<string, ReturnType<typeof Type.String>>) {
     Type.Object({ kind: Type.Literal("code"), lang: Type.Optional(Type.String()), text: Type.String({ description: "Code; prefix lines with + or - to mark a proposed change." }), ...fields }),
     Type.Object({ kind: Type.Literal("diff"), unified: Type.String({ description: "Lines prefixed '+', '-', ' '; '### path' starts a file, '@@' a hunk." }), ...fields }),
     Type.Object({ kind: Type.Literal("graph"), ...Graph.properties, ...fields }, { description: "Nodes and edges with status tones: dependencies, plans, flows." }),
+    Type.Object({ kind: Type.Literal("sequence"), ...Sequence.properties, ...fields }, { description: "Ordered cross-module calls, waits, retries and outcomes in participant lanes." }),
+    Type.Object({ kind: Type.Literal("systemMap"), ...SystemMap.properties, ...fields }, { description: "Nested modules with a drill-down view and focused incoming and outgoing connections." }),
     Type.Object(
       {
         kind: Type.Literal("matrix"),
@@ -126,7 +129,7 @@ export const Anchor = Type.Object(
 );
 
 /** Every visual kind a decision's lens can show; na is the per-option escape. */
-export const LensKind = Type.Union(["callTree", "diff", "code", "mermaid", "data", "query", "graph", "matrix", "stateMachine", "archDiff", "wireframe", "heatmap", "view"].map((k) => Type.Literal(k)));
+export const LensKind = Type.Union(["callTree", "diff", "code", "mermaid", "data", "query", "graph", "sequence", "systemMap", "matrix", "stateMachine", "archDiff", "wireframe", "heatmap", "view"].map((k) => Type.Literal(k)));
 export const Lens = Type.Object({ id: Type.String(), label: Type.String(), kind: LensKind });
 export const Dimension = Type.Object({ id: Type.String(), label: Type.String(), hint: Type.Optional(Type.String()) });
 export const Score = Type.Object({ value: Type.Integer({ minimum: 1, maximum: 5 }), why: Type.String() });
